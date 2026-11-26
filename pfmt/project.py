@@ -143,11 +143,13 @@ def check_project(workspace, norminette="norminette", on_check=None):
 	_archiver(workspace, result, make)
 	_libft(workspace, result, make)
 	if built is not None:
-		_externals(workspace, result, ARCHIVE, "code.externals")
 		result.archive = workspace.keep(ARCHIVE, "mandatory.a")
 		_relink(workspace, result, make)
 		_clean(workspace, result, make)
+	# The groups in order: the Makefile above, then the code.
 	_header(workspace, result)
+	if result.archive is not None:
+		_externals(workspace, result, ARCHIVE, "code.externals")
 	_bonus(workspace, result, code)
 	_readme(workspace, result)
 	_norm(workspace, result, norminette)
