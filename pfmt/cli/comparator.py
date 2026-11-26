@@ -21,7 +21,7 @@ from pfmt.compare import compare, split_args, split_format
 from pfmt.i18n import N_, t
 from pfmt.judge import call_text
 
-EXAMPLE = ("%d|%5s|%p|%c%%", '42, "hi", NULL, \'x\'')
+EXAMPLE = ("%d|%s|%p|%c%%", '42, "hi", NULL, \'x\'')
 PIECE_COLORS = ("#a5b4fc", "#67e8f9")
 GOOD, BAD = "#4ade80", "bold #fecaca on #7f1d1d"
 

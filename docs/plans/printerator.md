@@ -39,3 +39,5 @@ Chaque étape en TDD, puis les tests utilisateur.
 8. **Le comparateur.**
 9. **Français, README, captures.**
 10. **Dans 42pal** : une fois Printerator testé par l'utilisateur, le dépôt créé et le tag poussé (avec son accord).
+
+État au 2026-11-26 : étapes 1 à 9 faites (59 tests, Python 3.10 et 3.13). Sur le ft_printf de l'utilisateur (partie obligatoire) : 407/407 en 1,2 s ; `gcc` au lieu de `cc` relevé.
