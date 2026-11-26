@@ -97,7 +97,7 @@ def suite_lines(suite, results):
 	line = leader(suite_name(suite))
 	if not counted:
 		line.append(" " + t("not measured"), style="dim")
-		lines = [line]
+		lines = [line] + details(results[0].detail, indent=4, lines=1)
 	else:
 		line.append_text(score(len(counted) - len(bad), len(counted)))
 		lines = [line]

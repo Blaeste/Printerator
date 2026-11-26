@@ -95,7 +95,8 @@ ssize_t	__wrap_write(int fd, const void *buf, size_t n)
 	size_t	keep;
 
 	g_writes++;
-	if (g_write_fail_all || (g_write_fail_at != 0 && g_writes == g_write_fail_at))
+	/* A write of nothing writes nothing: it cannot fail. */
+	if (n > 0 && (g_write_fail_all || (g_write_fail_at != 0 && g_writes == g_write_fail_at)))
 	{
 		errno = EIO;
 		return (-1);

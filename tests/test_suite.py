@@ -115,7 +115,9 @@ class TestBrokenFakes(SuiteTestCase):
 
 	def test_write_errors_ignored(self):
 		results = self.results("ignores_write_errors", steps=("write_failures",))
-		self.assertEqual(self.statuses(results, "write_failures"), {"WARN": 4})
+		# The empty format writes nothing: nothing fails, 0 is right.
+		self.assertEqual(self.statuses(results, "write_failures"), {"WARN": 3, "PASS": 1})
+		self.assertEqual(results["write_failures/empty"].status, "PASS")
 		self.assertIn("printf returns -1", results["write_failures/text"].detail)
 
 	def test_each_malloc_made_to_fail(self):

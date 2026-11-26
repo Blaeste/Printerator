@@ -139,15 +139,17 @@ def judge(case, outcome, timeout=5):
 	return Result(case.name, "FAIL", detail)
 
 def judge_write_failure(case, outcome, timeout=5):
-	"""write() made to fail: printf returns -1; another return is to look at, a crash or a leak fails."""
+	"""write() made to fail: printf returns -1 (0 when it has nothing to write); another return is to look at."""
 	found = problem(case, outcome, timeout)
 	if found:
 		return Result(case.name, *found)
 	ret = outcome.got[0]
-	if ret == -1:
-		return Result(case.name, "PASS", t("-1 when write fails"))
-	return Result(case.name, "WARN", t("{call}: returns {ret} when write fails; printf returns -1",
-		call=call_text(case), ret=ret))
+	# Nothing to write (an empty format): printf writes nothing, so nothing fails.
+	want = -1 if outcome.expected[1] else outcome.expected[0]
+	if ret == want:
+		return Result(case.name, "PASS", t("{ret} when write fails", ret=want))
+	return Result(case.name, "WARN", t("{call}: returns {ret} when write fails; printf returns {want}",
+		call=call_text(case), ret=ret, want=want))
 
 def judge_malloc_failure(case, outcome, call, timeout=5):
 	"""The malloc number `call` made to fail: no crash, no leak (what it prints then is not checked)."""
