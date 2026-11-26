@@ -7,7 +7,9 @@
 ** timeout or a leak ends only its own process.
 **
 ** Options: --fail-malloc K (the malloc number K returns NULL), --fail-write K
-** (the write number K returns -1; 0: every write does), --timeout S, --lang fr.
+** (the write number K returns -1; 0: every write does), --timeout S,
+** --max-timeouts N (after N timeouts in a row, the other cases are not run:
+** an ft_printf that loops would take hours), --lang fr.
 **
 ** It prints one event a line on its standard output:
 **   G <i> <ret> <len>      what ft_printf returned, then the bytes it wrote and a newline
@@ -16,6 +18,7 @@
 **   M <i> <kind> <msg>     memory: L a leak, O out of bounds, M a memory error, C a crash, X internal
 **   K <i> <signal>         the case crashed
 **   T <i>                  the case took more than the timeout
+**   A <i>                  not run: too many cases in a row took more than the timeout
 ** Memory: each block is next to a protected page and becomes unreachable when
 ** freed (alloc.c and guard.c, from libfterator); what is still allocated at
 ** the end of a case is a leak. */
@@ -99,6 +102,12 @@ ssize_t	__wrap_write(int fd, const void *buf, size_t n)
 	}
 	if (fd != 1)
 		return (__real_write(fd, buf, n));
+	/* A negative size (an int -1 given as a size_t): the real write fails too. */
+	if ((ssize_t)n < 0)
+	{
+		errno = EINVAL;
+		return (-1);
+	}
 	keep = n;
 	if (g_got_len + keep > sizeof(g_got))
 		keep = sizeof(g_got) - g_got_len;
@@ -132,11 +141,13 @@ void	pfmt_begin(void)
 	g_mallocs_before = lft_malloc_calls();
 }
 
+/* Written at once: if printf itself crashes on the case, what ft_printf did is known. */
 void	pfmt_end(int ret)
 {
 	outf("G %d %d %zu\n", g_case, ret, g_got_len);
 	out(g_got, g_got_len);
 	out("\n", 1);
+	flush();
 }
 
 void	pfmt_expected(int ret)
@@ -194,9 +205,13 @@ int	main(int argc, char **argv)
 	int		to;
 	int		timeout;
 	int		status;
+	int		in_a_row;
+	int		max_timeouts;
 	pid_t	pid;
 
 	timeout = 5;
+	max_timeouts = 5;
+	in_a_row = 0;
 	i = 1;
 	while (i + 1 < argc && strncmp(argv[i], "--", 2) == 0)
 	{
@@ -209,6 +224,8 @@ int	main(int argc, char **argv)
 		}
 		else if (strcmp(argv[i], "--timeout") == 0)
 			timeout = atoi(argv[i + 1]);
+		else if (strcmp(argv[i], "--max-timeouts") == 0)
+			max_timeouts = atoi(argv[i + 1]);
 		else if (strcmp(argv[i], "--lang") == 0)
 			lft_en = strcmp(argv[i + 1], "fr") != 0;
 		else
@@ -225,6 +242,12 @@ int	main(int argc, char **argv)
 		to = g_case_count;
 	for (i = from; i < to; i++)
 	{
+		if (max_timeouts > 0 && in_a_row >= max_timeouts)
+		{
+			outf("A %d\n", i);
+			flush();
+			continue ;
+		}
 		pid = fork();
 		if (pid == 0)
 			run_one(i, timeout);
@@ -234,6 +257,7 @@ int	main(int argc, char **argv)
 			flush();
 			continue ;
 		}
+		in_a_row = WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM ? in_a_row + 1 : 0;
 		if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM)
 			outf("T %d\n", i);
 		else if (WIFSIGNALED(status))
