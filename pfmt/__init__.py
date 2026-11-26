@@ -4,4 +4,4 @@ The core (this package outside cli/) uses the standard library only; the
 terminal front-end in cli/ uses rich and textual, copied into vendor/.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
