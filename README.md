@@ -97,6 +97,7 @@ what it gave. The pieces that differ are in red. A space shows as `·`, a newlin
 | Option | Effect |
 |---|---|
 | `--plain` | the report line by line, instead of the full screen |
+| `--no-color` | no colors |
 | `--seed N` | the seed of the random formats (42 by default) |
 | `--timeout S` | seconds a case may take (5 by default) |
 | `--only STEPS` | only these steps, comma separated: `conversions,bonus,random,write_failures,malloc_failures,info` |
@@ -105,6 +106,7 @@ what it gave. The pieces that differ are in red. A space shows as `·`, a newlin
 | `--visualize` | build ft_printf and open the comparator at once |
 | `--json FILE` | the results in JSON |
 | `--stream` | each event on a line of JSON, as it comes |
+| `--version` | the version |
 
 The exit code is `0` when everything passes, `1` when something fails, `2` for a wrong use.
 
