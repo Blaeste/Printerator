@@ -22,3 +22,10 @@ def make_project(folder, mode="good", bonus=True, name="ft_printf"):
 		makefile = (project / "Makefile").read_text().replace("bonus: all\n\n", "").replace("all bonus", "all")
 		(project / "Makefile").write_text(makefile)
 	return project
+
+def build_fake(folder, mode="good", bonus=True):
+	"""The project of `mode` built with its Makefile: the path of its libftprintf.a."""
+	import subprocess
+	project = make_project(folder, mode, bonus=bonus)
+	subprocess.run(["make", "-s", "-C", str(project)], check=True, capture_output=True)
+	return project / "libftprintf.a"
