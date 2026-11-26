@@ -1,15 +1,35 @@
 """The steps of Printerator, with the fake ft_printf of tests/fakes (vsnprintf: it can never be handed in)."""
 
 import collections
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from pfmt.build import Builder
-from pfmt.cases import Case, bonus_cases, c_string, conversion_cases, random_cases
+from pfmt.cases import Case, bonus_cases, bonus_info_cases, c_string, conversion_cases, random_cases
 from pfmt.judge import Outcome, judge, parse
 from pfmt.suite import MALLOC_CALLS, judge_all, plan, planned, run_suite
 from tests.fakes import build_fake
+
+# A conversion of a format: its flags, width, precision (None without one) and letter.
+SPEC = re.compile(r"%([-0# +]*)(\d*)(\.\d*)?([cspdiuxX%])")
+
+def conversions(case):
+	"""(letter, precision or None, argument) for each conversion of `case`; %% takes no argument."""
+	args = iter(case.args)
+	found = []
+	for match in SPEC.finditer(case.fmt):
+		if match.group(4) == "%":
+			continue
+		precision = match.group(3)
+		found.append((match.group(4), None if precision is None else int(precision[1:] or 0), next(args)))
+	return found
+
+def null_with_a_short_precision(case):
+	"""True when `case` gives NULL to a %s with a precision under 6: printf prints "", C leaves it undefined."""
+	return any(letter == "s" and arg == "(char *)NULL" and precision is not None and precision < 6
+		for letter, precision, arg in conversions(case))
 
 class SuiteTestCase(unittest.TestCase):
 
@@ -66,6 +86,27 @@ class TestTheParts(unittest.TestCase):
 	def test_random_formats_from_a_seed(self):
 		self.assertEqual(random_cases(5, 10), random_cases(5, 10))
 		self.assertNotEqual(random_cases(5, 10), random_cases(6, 10))
+
+	def test_no_counted_case_gives_null_to_a_short_precision(self):
+		"""%.2s of NULL: printf prints "", which C leaves undefined; never counted, in the grid or the random formats."""
+		randoms = [case for seed in range(30) for case in random_cases(seed, 200, flags=True, suite="bonus_random")]
+		for case in bonus_cases() + randoms + conversion_cases() + random_cases(42, 300):
+			self.assertFalse(null_with_a_short_precision(case), case)
+
+	def test_null_keeps_no_precision_and_a_long_one(self):
+		formats = {case.fmt for case in bonus_cases() if case.args == ("(char *)NULL",)}
+		self.assertTrue({"[%s]", "[%-15s]", "[%.8s]", "[%-6.8s]"} <= formats, formats)
+		self.assertFalse({"[%.s]", "[%.0s]", "[%.2s]", "[%-15.2s]"} & formats, formats)
+		randoms = [case for seed in range(30) for case in random_cases(seed, 200, flags=True, suite="bonus_random")]
+		nulls = [(letter, precision) for case in randoms for letter, precision, arg in conversions(case)
+			if letter == "s" and arg == "(char *)NULL"]
+		self.assertIn(("s", None), nulls)
+		self.assertIn(("s", 8), nulls)
+
+	def test_null_with_a_short_precision_stays_an_info(self):
+		shown = [case for case in bonus_info_cases() if null_with_a_short_precision(case)]
+		self.assertTrue(shown)
+		self.assertTrue(all(case.info for case in shown))
 
 class TestAGoodFake(SuiteTestCase):
 
