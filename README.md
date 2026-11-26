@@ -63,7 +63,7 @@ your Makefile and tests the library it gives.
 | Random formats | 300 formats of text and conversions, from a seed |
 | `write` fails | every `write` returns -1: printf returns -1 (0 when it has nothing to write); another return is a warning |
 | `malloc` fails | each `malloc` of a case in turn returns `NULL`: no crash, no leak |
-| Undefined cases | a `%` at the end, an unknown conversion, a length modifier, flags C leaves undefined (`%05s`, `%#d`, `%+u`…): what your ft_printf does, never counted |
+| Undefined cases | a `%` at the end, an unknown conversion, a length modifier, flags C leaves undefined (`%05s`, `%#d`, `%+u`…), `NULL` for `%s` with a precision under 6 (`%.3s`: printf prints nothing): what your ft_printf does, never counted |
 
 The reference is the real printf of the machine: each case calls ft_printf, then `snprintf` with the same
 arguments. So `%p` of `NULL` is `(nil)`, like on the campus machines. Each case runs in its own process: a

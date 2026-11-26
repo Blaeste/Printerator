@@ -140,6 +140,16 @@ BONUS_VALUES = {
 }
 WIDTHS = ("", "1", "6", "15")
 PRECISIONS = ("", ".", ".0", ".2", ".8")
+NULL_STRING = "(char *)NULL"
+
+def _null_cut_short(conversion, precision, value):
+	"""True for NULL given to %s with a precision under 6 (., .0, .2).
+
+	printf prints "(null)" for NULL, but "" when the precision is under 6:
+	C leaves it undefined, so it is only an info (null_s_short_precision),
+	never counted.
+	"""
+	return conversion == "s" and value == NULL_STRING and precision.startswith(".") and int(precision[1:] or 0) < 6
 
 def _subsets(flags):
 	found = [""]
@@ -161,7 +171,8 @@ def bonus_cases():
 				for precision in precisions:
 					spec = f"%{subset}{width}{precision}{conversion}"
 					for value in BONUS_VALUES[conversion]:
-						cases.append(Case(f"bonus_{conversion}/{spec} {_value_name(value)}", f"[{spec}]", (value,)))
+						if not _null_cut_short(conversion, precision, value):
+							cases.append(Case(f"bonus_{conversion}/{spec} {_value_name(value)}", f"[{spec}]", (value,)))
 	return cases
 
 def bonus_info_cases():
@@ -189,7 +200,7 @@ def _random_value(rng, conversion):
 	if conversion == "c":
 		return str(rng.choice((ord(" "), ord("a"), ord("Z"), ord("~"), rng.randint(33, 126))))
 	if conversion == "s":
-		return rng.choice(('""', "(char *)NULL", '"x"', '"hello world"', c_string("tab\there"), "g_long"))
+		return rng.choice(('""', NULL_STRING, '"x"', '"hello world"', c_string("tab\there"), "g_long"))
 	return rng.choice(("NULL", "(void *)1", "(void *)ULONG_MAX", f"(void *){rng.randint(0, 2 ** 48)}ul"))
 
 WORDS = ("", " ", "abc", "|", ": ", "-", "\n", "value ", "%%", "\t")
@@ -204,14 +215,19 @@ def random_cases(seed=42, count=300, flags=False, suite="random"):
 			parts.append(rng.choice(WORDS))
 			conversion = rng.choice("cspdiuxX")
 			spec = "%"
+			precision = ""
 			if flags:
 				defined = DEFINED_FLAGS[conversion]
 				spec += "".join(flag for flag in defined if rng.random() < 0.3)
 				spec += rng.choice(WIDTHS)
 				if conversion in WITH_PRECISION:
-					spec += rng.choice(PRECISIONS)
-			parts.append(spec + conversion)
-			args.append(_random_value(rng, conversion))
+					precision = rng.choice(PRECISIONS)
+			value = _random_value(rng, conversion)
+			# NULL cut short is undefined: the same draws, without the precision (the formats after stay the same).
+			if _null_cut_short(conversion, precision, value):
+				precision = ""
+			parts.append(spec + precision + conversion)
+			args.append(value)
 		parts.append(rng.choice(WORDS))
 		cases.append(Case(f"{suite}/format_{number + 1}", "".join(parts), tuple(args)))
 	return cases
