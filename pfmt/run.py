@@ -12,11 +12,11 @@ from dataclasses import dataclass
 
 from pfmt.i18n import t
 
-# The most a run may print, its output and its errors together, in bytes: past it, the program is killed.
-# A run of all the cases at once prints 216 KB (the mandatory part) and 386 KB (the bonus). For each case, the
-# test program keeps at most 1 MB of what ft_printf writes on its standard output, and of printf: a format of
-# the comparator may print a few MB. What ft_printf writes on another fd goes through, as it comes: without
-# a limit, a loop on the standard error would fill the memory.
+# The most a run may print by default, its output and its errors together, in bytes: past it, the program is
+# killed. For each case, the test program keeps at most 1 MB of what ft_printf writes on its standard output,
+# and 1 MB of what printf prints: a format of the comparator, its whole and each of its pieces, may print a
+# few MB. What ft_printf writes on another fd goes through, as it comes: without a limit, a loop on the
+# standard error would fill the memory. The suite gives its runs a smaller limit (pfmt.suite.MAX_OUTPUT).
 MAX_OUTPUT = 16 << 20
 # The most read or written at once.
 CHUNK = 32768
@@ -34,13 +34,14 @@ class Run:
 	failed: str = None
 	too_long: int = 0
 
-def run_program(program, args, stdin=b"", timeout=10, max_output=None):
+def run_program(program, args, stdin=b"", timeout=10, max_output=None, keep_errors=True):
 	"""Run `program` with `args`, `stdin` on its standard input.
 
 	What it prints is read as it comes. Past `max_output` bytes (MAX_OUTPUT by default), its output and its
 	errors together, or past `timeout` s, it is killed and its pipes are closed at once: a process it started
 	that keeps them open cannot hold the tester, and one that keeps writing ends on SIGPIPE. It stays in the
-	process group of the tester: what stops the tester (Ctrl-C, 42pal) stops it too.
+	process group of the tester: what stops the tester (Ctrl-C, 42pal) stops it too. keep_errors=False: its
+	errors count toward the limit, but are not kept (stderr stays empty).
 	"""
 	max_output = MAX_OUTPUT if max_output is None else max_output
 	start = time.monotonic()
@@ -51,7 +52,7 @@ def run_program(program, args, stdin=b"", timeout=10, max_output=None):
 	except OSError as error:
 		return Run(failed=str(error))
 	try:
-		stdout, stderr, stop = _exchange(process, stdin, deadline, max_output)
+		stdout, stderr, stop = _exchange(process, stdin, deadline, max_output, keep_errors)
 		if stop is None:
 			try:
 				process.wait(max(0, deadline - time.monotonic()))
@@ -76,13 +77,14 @@ def run_program(program, args, stdin=b"", timeout=10, max_output=None):
 			name = f"signal {-process.returncode}"
 	return Run(bytes(stdout), bytes(stderr), process.returncode, name, ms=ms)
 
-def _exchange(process, data, deadline, limit):
+def _exchange(process, data, deadline, limit, keep_errors=True):
 	"""Give `data` to the program, and read what it prints until both its outputs close: (stdout, stderr, stop).
 
 	stop is None, or "timeout" past `deadline`, or "too_long" past `limit` bytes printed: then the program
-	still runs.
+	still runs. keep_errors=False: what it prints on stderr is counted, then dropped.
 	"""
 	outputs = {process.stdout.fileno(): bytearray(), process.stderr.fileno(): bytearray()}
+	dropped = None if keep_errors else process.stderr.fileno()
 	printed, sent, data = 0, 0, memoryview(data)
 	writing = process.stdin.fileno()
 	with selectors.DefaultSelector() as selector:
@@ -114,10 +116,11 @@ def _exchange(process, data, deadline, limit):
 				if not chunk:
 					selector.unregister(key.fd)
 					continue
-				outputs[key.fd] += chunk
+				if key.fd != dropped:
+					outputs[key.fd] += chunk
 				printed += len(chunk)
 				if printed > limit:
-					_drain(outputs)
+					_drain({fd: output for fd, output in outputs.items() if fd != dropped})
 					return (*outputs.values(), "too_long")
 	return (*outputs.values(), None)
 

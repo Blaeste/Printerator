@@ -90,7 +90,9 @@ def compare(builder, archive, fmt, args, name="comparator", timeout=5):
 	if program is None:
 		found.error = t("does not compile: {error}", error=error)
 		return found
-	run = run_program(program, ["--timeout", seconds, "run", "0", str(len(cases))], timeout=timeout * len(cases) + 30)
+	# Its errors are never read: counted toward the limit, not kept.
+	run = run_program(program, ["--timeout", seconds, "run", "0", str(len(cases))], timeout=timeout * len(cases) + 30,
+		keep_errors=False)
 	outcomes = parse(run.stdout)
 	whole = outcomes.get(0)
 	trouble = problem(cases[0], whole, timeout)

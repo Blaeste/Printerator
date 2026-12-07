@@ -11,6 +11,8 @@ from unittest import mock
 from pfmt.build import Builder
 from pfmt.cases import Case, bonus_cases, bonus_info_cases, c_string, conversion_cases, random_cases
 from pfmt.judge import Outcome, judge, parse
+import pfmt.run
+import pfmt.suite
 from pfmt.run import too_long_text
 from pfmt.suite import MALLOC_CALLS, judge_all, plan, planned, run_suite
 from tests.fakes import build_fake
@@ -157,11 +159,27 @@ class TestBrokenFakes(SuiteTestCase):
 		self.assertEqual(results["c/x"].status, "TIMEOUT")
 		self.assertEqual(results["d/v0_0"].status, "PASS")
 
-	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	def test_a_run_of_the_suite_has_a_smaller_limit_than_the_comparator(self):
+		"""8 runs at once: 16 MB each gave the tester 480 MB under a flood."""
+		self.assertEqual(pfmt.suite.MAX_OUTPUT, 4 << 20)
+		self.assertEqual(pfmt.run.MAX_OUTPUT, 16 << 20)
+
+	@mock.patch("pfmt.suite.MAX_OUTPUT", 1 << 16)
 	def test_a_flood_on_the_standard_error_stops_its_case_only(self):
 		archive = build_fake(self.folder / "f", "floods_stderr_on_c")
 		builder = Builder(self.folder / "f" / "build")
-		results = {r.name: r for r in judge_all(builder, archive, steps=("conversions",), workers=1)}
+		runs = []
+
+		def run_program(*args, **options):
+			runs.append((options, pfmt.run.run_program(*args, **options)))
+			return runs[-1][1]
+
+		with mock.patch("pfmt.suite.run_program", run_program):
+			results = {r.name: r for r in judge_all(builder, archive, steps=("conversions",), workers=1)}
+		# The limit of the suite, not the 16 MB of the comparator; what flooded the errors is not kept.
+		self.assertTrue(all(options["max_output"] == 1 << 16 for options, _ in runs))
+		self.assertTrue(any(run.too_long for _, run in runs))
+		self.assertTrue(all(run.stderr == b"" for _, run in runs))
 		self.assertEqual(results["percent/after_a_space"].status, "PASS")
 		self.assertEqual(results["percent/before_c"].status, "FAIL")
 		self.assertTrue(results["percent/before_c"].detail.endswith(too_long_text(1 << 16)))

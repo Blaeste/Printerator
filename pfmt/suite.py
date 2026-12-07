@@ -24,6 +24,13 @@ MALLOC_CALLS = 10
 # After this many cases in a row that print too much, the others of their chunk are not run (like the
 # --max-timeouts of the test program).
 MAX_TOO_LONG = 5
+# The most a run of the suite may print, its output and its errors together, in bytes: past it, the test
+# program is killed (the comparator keeps the 16 MB of pfmt.run.MAX_OUTPUT). A chunk prints 94 KB at most on
+# 8 workers, a whole step 386 KB on one (the bonus), and the test program prints at most 2 MB a case (1 MB of
+# what ft_printf writes, 1 MB of printf): a case alone never reaches it on its standard output. Up to 8 runs
+# at once each hold what they read: under a flood of the standard error, 16 MB kept gave the tester 480-540 MB;
+# 4 MB, the errors counted but not kept, 136 MB, as much as a good ft_printf.
+MAX_OUTPUT = 4 << 20
 
 def steps_to_run(steps, bonus):
 	return [step for step in STEPS if (steps is None or step in steps) and (step != "bonus" or bonus)]
@@ -104,7 +111,7 @@ def run_suite(builder, archive, bonus_archive=None, seed=42, timeout=5, steps=No
 			found, (begin, end), in_a_row = {}, chunk, 0
 			while begin < end:
 				done = run_program(built, [*lang, "--timeout", seconds, *options, "run", str(begin), str(end)],
-					timeout=timeout * (end - begin) + 60)
+					timeout=timeout * (end - begin) + 60, max_output=MAX_OUTPUT, keep_errors=False)
 				found.update(parse(done.stdout))
 				stopped = next((index for index in range(begin, end) if index not in found or not found[index].ended),
 					None) if done.too_long else None

@@ -130,6 +130,16 @@ class TestRunProgram(unittest.TestCase):
 		run = run_program(program, [], timeout=10, max_output=LIMIT)
 		self.assertEqual(run.too_long, LIMIT)
 
+	def test_errors_counted_not_kept(self):
+		program = script(self.folder, "p", "print('out')\nsys.stdout.flush()\nos.write(2, b'debug\\n' * 1024)\n")
+		run = run_program(program, [], timeout=10, keep_errors=False)
+		self.assertEqual((run.stdout, run.stderr, run.code, run.too_long), (b"out\n", b"", 0, 0))
+		program = script(self.folder, "q", record(self.folder) + "print('out')\nsys.stdout.flush()\n"
+			"while True:\n\tos.write(2, b'debug\\n' * 1024)\n")
+		run = run_program(program, [], timeout=10, max_output=LIMIT, keep_errors=False)
+		self.assertEqual((run.stdout, run.stderr, run.too_long), (b"out\n", b"", LIMIT))
+		self.assertTrue(ended(int(Path(self.folder, "pids").read_text())))
+
 	def test_a_child_that_writes_too_ends(self):
 		"""A program and the process it started both write forever: both end."""
 		program = script(self.folder, "p", "os.fork()\n" + record(self.folder) + "while True:\n\tos.write(1, b'ra\\n' * 1024)\n")
