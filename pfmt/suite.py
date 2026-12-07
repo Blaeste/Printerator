@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pfmt.cases import (bonus_cases, bonus_info_cases, conversion_cases, info_cases, malloc_cases, random_cases,
 	write_failure_cases)
 from pfmt.i18n import language, t
-from pfmt.judge import Result, judge, judge_malloc_failure, judge_write_failure, parse
+from pfmt.judge import Outcome, Result, judge, judge_malloc_failure, judge_write_failure, parse
 from pfmt.run import run_program
 
 STEPS = ("conversions", "bonus", "random", "write_failures", "malloc_failures", "info")
@@ -21,6 +21,9 @@ RANDOM_COUNT = 300
 BONUS_RANDOM_COUNT = 200
 # The calls to malloc made to fail in each case, at most.
 MALLOC_CALLS = 10
+# After this many cases in a row that print too much, the others of their chunk are not run (like the
+# --max-timeouts of the test program).
+MAX_TOO_LONG = 5
 
 def steps_to_run(steps, bonus):
 	return [step for step in STEPS if (steps is None or step in steps) and (step != "bonus" or bonus)]
@@ -95,9 +98,27 @@ def run_suite(builder, archive, bonus_archive=None, seed=42, timeout=5, steps=No
 		chunks = [(begin, min(end, begin + size)) for begin in range(start, end, size)]
 
 		def run(chunk):
-			done = run_program(built, [*lang, "--timeout", str(timeout), *options, "run", str(chunk[0]), str(chunk[1])],
-				timeout=timeout * (chunk[1] - chunk[0]) + 60)
-			return parse(done.stdout)
+			"""{index: Outcome} of a chunk. A case that prints too much stops the test program: the cases from it
+			run again, and when it is the first of its run, it alone printed too much: it gets too_long."""
+			found, (begin, end), in_a_row = {}, chunk, 0
+			while begin < end:
+				done = run_program(built, [*lang, "--timeout", str(timeout), *options, "run", str(begin), str(end)],
+					timeout=timeout * (end - begin) + 60)
+				found.update(parse(done.stdout))
+				stopped = next((index for index in range(begin, end) if index not in found or not found[index].ended),
+					None) if done.too_long else None
+				if stopped is None:
+					break
+				if stopped > begin:
+					# Cases ended before it: it runs again, first of its run.
+					begin, in_a_row = stopped, 0
+					continue
+				found[stopped] = Outcome(too_long=done.too_long)
+				begin, in_a_row = stopped + 1, in_a_row + 1
+				if in_a_row >= MAX_TOO_LONG:
+					found.update({index: Outcome(too_long=done.too_long, skipped=True) for index in range(begin, end)})
+					break
+			return found
 
 		found = {}
 		with ThreadPoolExecutor(max_workers=workers) as pool:

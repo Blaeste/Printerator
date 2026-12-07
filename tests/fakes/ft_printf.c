@@ -4,7 +4,8 @@
 **   0 good             1 0x0 for a NULL %p     2 returns one too many
 **   3 leaks            4 crashes on (null)     5 no flags (mandatory only)
 **   6 ignores write errors                     7 mallocs, checked
-**   8 mallocs, not checked                     9 loops on %c */
+**   8 mallocs, not checked                     9 loops on %c
+**   10 writes on the standard error for ever on %c */
 #define _GNU_SOURCE
 #include <stdarg.h>
 #include <stdio.h>
@@ -55,6 +56,9 @@ int	ft_printf(const char *format, ...)
 
 	if (FAKE_MODE == 9 && strstr(format, "%c"))
 		while (1)
+			;
+	if (FAKE_MODE == 10 && strstr(format, "%c"))
+		while (write(2, buffer, 4096) > 0)
 			;
 	if (FAKE_MODE == 5)
 	{

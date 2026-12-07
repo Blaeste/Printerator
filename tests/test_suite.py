@@ -5,10 +5,12 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pfmt.build import Builder
 from pfmt.cases import Case, bonus_cases, bonus_info_cases, c_string, conversion_cases, random_cases
 from pfmt.judge import Outcome, judge, parse
+from pfmt.run import too_long_text
 from pfmt.suite import MALLOC_CALLS, judge_all, plan, planned, run_suite
 from tests.fakes import build_fake
 
@@ -153,6 +155,22 @@ class TestBrokenFakes(SuiteTestCase):
 		results = self.results("loops_on_c", steps=("conversions",), timeout=1)
 		self.assertEqual(results["c/x"].status, "TIMEOUT")
 		self.assertEqual(results["d/v0_0"].status, "PASS")
+
+	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	def test_a_flood_on_the_standard_error_stops_its_case_only(self):
+		archive = build_fake(self.folder / "f", "floods_stderr_on_c")
+		builder = Builder(self.folder / "f" / "build")
+		results = {r.name: r for r in judge_all(builder, archive, steps=("conversions",), workers=1)}
+		self.assertEqual(results["percent/after_a_space"].status, "PASS")
+		self.assertEqual(results["percent/before_c"].status, "FAIL")
+		self.assertTrue(results["percent/before_c"].detail.endswith(too_long_text(1 << 16)))
+		self.assertEqual(results["percent/three"].status, "PASS")
+		self.assertEqual(results["c/x"].status, "FAIL")
+		self.assertEqual(results["c/x"].detail, 'ft_printf("%c", \'x\'): ' + too_long_text(1 << 16))
+		# 5 cases in a row (percent/then_a_char to c/three) printed too much: the rest of the chunk is not run.
+		self.assertEqual(results["c/three"].status, "FAIL")
+		self.assertEqual(results["c/between"].status, "FAIL")
+		self.assertEqual(results["c/between"].detail, "not run: the cases before it printed more than 65536 bytes each")
 
 	def test_write_errors_ignored(self):
 		results = self.results("ignores_write_errors", steps=("write_failures",))

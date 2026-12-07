@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pfmt.cases import Case
 from pfmt.i18n import t
 from pfmt.judge import parse, problem
-from pfmt.run import run_program
+from pfmt.run import run_program, too_long_text
 
 # A conversion: % then the flags, the width, the precision, then a letter (or a lone % at the end).
 CONVERSION = re.compile(r"%[-0#+ ]*\d*(?:\.\d*)?(.)?", re.DOTALL)
@@ -93,7 +93,9 @@ def compare(builder, archive, fmt, args, name="comparator", timeout=5):
 	outcomes = parse(run.stdout)
 	whole = outcomes.get(0)
 	trouble = problem(cases[0], whole, timeout)
-	if trouble:
+	if run.too_long:
+		found.error = too_long_text(run.too_long)
+	elif trouble:
 		found.error = f"{trouble[0]}: {trouble[1]}"
 	if whole is not None and whole.got is not None and whole.expected is not None:
 		found.whole = (fmt, whole.got, whole.expected)

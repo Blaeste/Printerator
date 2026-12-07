@@ -5,10 +5,12 @@ import functools
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pfmt.cli  # noqa: F401  (puts vendor/ in Python's path)
 from pfmt.build import Builder
 from pfmt.compare import compare, split_args, split_format
+from pfmt.run import too_long_text
 from tests.fakes import build_fake
 
 def screen_test(method):
@@ -53,6 +55,13 @@ class TestAComparison(unittest.TestCase):
 		self.assertIn("1 conversion(s) for 0 argument(s)", compare(builder, archive, "%d", []).error)
 		self.assertIn("does not compile", compare(builder, archive, "%d", ["nope("]).error)
 		self.assertTrue(compare(builder, archive, "%s!", ['"ok"']).same)
+
+	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	def test_too_much_output(self):
+		archive = build_fake(self.folder / "flood", "floods_stderr_on_c")
+		found = compare(Builder(self.folder / "build"), archive, "%c", ["'x'"])
+		self.assertEqual(found.error, too_long_text(1 << 16))
+		self.assertFalse(found.same)
 
 class TestTheScreen(unittest.TestCase):
 
