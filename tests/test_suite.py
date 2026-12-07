@@ -1,18 +1,20 @@
 """The steps of Printerator, with the fake ft_printf of tests/fakes (vsnprintf: it can never be handed in)."""
 
 import collections
+import os
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import pfmt.run
+import pfmt.suite
 from pfmt.build import Builder
 from pfmt.cases import Case, bonus_cases, bonus_info_cases, c_string, conversion_cases, random_cases
 from pfmt.judge import Outcome, judge, parse
-import pfmt.run
-import pfmt.suite
 from pfmt.run import too_long_text
 from pfmt.suite import MALLOC_CALLS, judge_all, plan, planned, run_suite
 from tests.fakes import build_fake
@@ -35,6 +37,17 @@ def null_with_a_short_precision(case):
 	"""True when `case` gives NULL to a %s with a precision under 6: printf prints "", C leaves it undefined."""
 	return any(letter == "s" and arg == "(char *)NULL" and precision is not None and precision < 6
 		for letter, precision, arg in conversions(case))
+
+def running(folder):
+	"""The processes that still run a program of `folder` (a zombie has ended)."""
+	found, folder = [], Path(folder).resolve()
+	for entry in Path("/proc").iterdir():
+		try:
+			if entry.name.isdigit() and Path(os.readlink(entry / "exe")).is_relative_to(folder):
+				found.append(int(entry.name))
+		except OSError:
+			pass
+	return found
 
 class SuiteTestCase(unittest.TestCase):
 
@@ -197,6 +210,15 @@ class TestBrokenFakes(SuiteTestCase):
 		self.assertEqual(self.statuses(results, "write_failures"), {"WARN": 3, "PASS": 1})
 		self.assertEqual(results["write_failures/empty"].status, "PASS")
 		self.assertIn("printf returns -1", results["write_failures/text"].detail)
+
+	def test_a_child_that_spins_on_failed_writes_is_stopped(self):
+		"""A process ft_printf forks gets no alarm, and its writes made to fail never reach a pipe (no SIGPIPE):
+		a limit of CPU time ends it, it holds neither the run nor the machine."""
+		start = time.monotonic()
+		results = self.results("forks_a_spinner", steps=("write_failures",), timeout=1)
+		self.assertLess(time.monotonic() - start, 30)
+		self.assertEqual(self.statuses(results, "write_failures"), {"PASS": 4})
+		self.assertEqual(running(self.folder), [])
 
 	def test_each_malloc_made_to_fail(self):
 		results = self.results("mallocs", steps=("malloc_failures",))

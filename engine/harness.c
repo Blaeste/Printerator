@@ -4,7 +4,8 @@
 **
 ** A case calls ft_printf (what it writes on fd 1 is captured, not printed),
 ** then snprintf with the same arguments: what printf prints. A crash, a
-** timeout or a leak ends only its own process.
+** timeout or a leak ends only its own process. A process ft_printf forks is
+** killed after the timeout and 1 s of CPU time.
 **
 ** Options: --fail-malloc K (the malloc number K returns NULL), --fail-write K
 ** (the write number K returns -1; 0: every write does), --timeout S (whole
@@ -30,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "printerator.h"
@@ -165,10 +167,25 @@ void	pfmt_expected(int ret)
 	out("\n", 1);
 }
 
+/* A process ft_printf forks gets no alarm, and its writes made to fail never
+** reach a pipe (no SIGPIPE): it could spin for ever, holding the pipes of the
+** tester. A limit of CPU time is kept across fork: past the timeout and 1 s,
+** SIGKILL (the soft limit is the hard one: no SIGXCPU, no core). The case
+** itself reaches its alarm first: its CPU time never runs ahead of the clock. */
+static void	limit_cpu(int timeout)
+{
+	struct rlimit	cpu;
+
+	cpu.rlim_cur = (rlim_t)timeout + 1;
+	cpu.rlim_max = cpu.rlim_cur;
+	setrlimit(RLIMIT_CPU, &cpu);
+}
+
 static void	run_one(int i, int timeout)
 {
 	g_case = i;
 	alarm((unsigned int)timeout);
+	limit_cpu(timeout);
 	lft_install_fault_handler();
 	g_cases[i]();
 	outf("S %d mallocs=%ld writes=%ld\n", i, lft_malloc_calls() - g_mallocs_before, g_writes);
