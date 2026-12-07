@@ -142,6 +142,29 @@ re: fclean all
 .PHONY: all clean fclean re
 """
 
+# ft_printf first checks calloc on an overflow: NULL and errno set to ENOMEM, or it returns -2.
+OVERFLOW_PRINTF = """#include <errno.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include "ft_printf.h"
+
+int	ft_printf(const char *format, ...)
+{
+	volatile size_t	huge;
+	size_t			n;
+
+	huge = SIZE_MAX;
+	errno = 0;
+	if (calloc(huge, 2) != NULL || errno != ENOMEM)
+		return (-2);
+	n = 0;
+	while (format[n])
+		n++;
+	return (write(1, format, n));
+}
+"""
+
 def calloc_project(folder, cc="gcc", optimize=True, direct=False):
 	"""The project, its libft built by `cc` (with -O2 if `optimize`). direct: ft_printf calls calloc itself."""
 	project = Path(folder)
@@ -187,8 +210,8 @@ class CallocTestCase(unittest.TestCase):
 
 class TestTheBlocksOfCalloc(CallocTestCase):
 
-	def statuses(self, project):
-		report = test_project(project, norminette="", steps=("write_failures", "malloc_failures"))
+	def statuses(self, project, steps=("write_failures", "malloc_failures")):
+		report = test_project(project, norminette="", steps=steps)
 		self.assertIsNone(report.error)
 		return [(result.name, result.status, result.detail) for result in report.results]
 
@@ -202,6 +225,13 @@ class TestTheBlocksOfCalloc(CallocTestCase):
 		# Each calloc made to fail in its turn: the first call of each case.
 		failed = [name for name, _, _ in optimized if name.startswith("malloc_failures/")]
 		self.assertIn("malloc_failures/text_malloc_1", failed)
+
+	def test_an_overflow_gives_null_and_errno_set_to_enomem(self):
+		project = calloc_project(self.folder / "p", cc="cc", optimize=False)
+		(project / "ft_printf.c").write_text(OVERFLOW_PRINTF)
+		statuses = self.statuses(project, steps=("write_failures",))
+		self.assertTrue(statuses)
+		self.assertEqual({status for _, status, _ in statuses}, {"PASS"}, statuses)
 
 class TestCallocInTheLibrary(CallocTestCase):
 
