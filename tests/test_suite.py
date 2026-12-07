@@ -2,6 +2,7 @@
 
 import collections
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -186,6 +187,24 @@ class TestBrokenFakes(SuiteTestCase):
 		results = self.results("mallocs_unchecked", steps=("malloc_failures",))
 		self.assertEqual(results["malloc_failures/text_malloc_1"].status, "CRASH")
 		self.assertIn("malloc #1", results["malloc_failures/text_malloc_1"].detail)
+
+	def test_a_timeout_under_one_second_is_refused(self):
+		for wrong in (0, -1, 0.5):
+			with self.assertRaises(ValueError):
+				list(run_suite(Builder(self.folder / "build"), self.folder / "nothing.a", timeout=wrong))
+
+	def test_the_test_program_refuses_a_timeout_under_one_second(self):
+		"""alarm(0) would be no timeout at all."""
+		archive = build_fake(self.folder / "good", "good")
+		program, error = Builder(self.folder / "build").build("timeout", conversion_cases()[:1], archive)
+		self.assertIsNone(error)
+		for wrong in ("0", "-1", "0.5", "abc", ""):
+			done = subprocess.run([str(program), "--timeout", wrong, "run", "0", "1"], capture_output=True, text=True)
+			self.assertEqual(done.returncode, 2, wrong)
+			self.assertIn("whole seconds, 1 or more", done.stderr)
+		done = subprocess.run([str(program), "--timeout", "1", "run", "0", "1"], capture_output=True, text=True)
+		self.assertEqual(done.returncode, 0, done.stderr)
+		self.assertIn("S 0 ", done.stdout)
 
 	def test_the_fewer_mallocs_said(self):
 		archive = build_fake(self.folder / "f", "mallocs")

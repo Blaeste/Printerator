@@ -151,3 +151,9 @@ def size_text(size):
 def too_long_text(limit):
 	"""Why a run that printed more than `limit` bytes was stopped."""
 	return t("output over {size}, stopped", size=size_text(limit))
+
+def timeout_argument(timeout):
+	"""The --timeout of the test program: a whole number of seconds, 1 or more (alarm(0) would be none)."""
+	if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 1:
+		raise ValueError(f"the timeout must be a whole number of seconds, 1 or more: {timeout!r}")
+	return str(timeout)

@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from pfmt.run import run_program, too_long_text
+from pfmt.run import run_program, timeout_argument, too_long_text
 
 def script(folder, name, body):
 	path = Path(folder) / name
@@ -181,6 +181,15 @@ class TestRunProgram(unittest.TestCase):
 	def test_the_text_of_too_much_output(self):
 		self.assertEqual(too_long_text(16 << 20), "output over 16 MB, stopped")
 		self.assertEqual(too_long_text(LIMIT), "output over 65536 bytes, stopped")
+
+class TestTheTimeoutOfTheTestProgram(unittest.TestCase):
+
+	def test_whole_seconds_1_or_more(self):
+		self.assertEqual(timeout_argument(1), "1")
+		self.assertEqual(timeout_argument(30), "30")
+		for wrong in (0, -1, 0.5, 2.0, True, "5", None):
+			with self.assertRaises(ValueError, msg=repr(wrong)):
+				timeout_argument(wrong)
 
 if __name__ == "__main__":
 	unittest.main()

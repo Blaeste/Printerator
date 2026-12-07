@@ -14,7 +14,7 @@ from pfmt.cases import (bonus_cases, bonus_info_cases, conversion_cases, info_ca
 	write_failure_cases)
 from pfmt.i18n import language, t
 from pfmt.judge import Outcome, Result, judge, judge_malloc_failure, judge_write_failure, parse
-from pfmt.run import run_program
+from pfmt.run import run_program, timeout_argument
 
 STEPS = ("conversions", "bonus", "random", "write_failures", "malloc_failures", "info")
 RANDOM_COUNT = 300
@@ -88,6 +88,7 @@ def run_suite(builder, archive, bonus_archive=None, seed=42, timeout=5, steps=No
 	extra = Program(builder, "bonus", extra_cases(seed), bonus_archive) if bonus_archive else None
 	lang = ["--lang", "fr"] if language() == "fr" else []
 	workers = workers or min(8, os.cpu_count() or 2)
+	seconds = timeout_argument(timeout)
 
 	def outcomes(program, start, end, options=()):
 		"""{index: Outcome} of the cases start to end - 1, run in chunks in parallel; or (None, why)."""
@@ -102,7 +103,7 @@ def run_suite(builder, archive, bonus_archive=None, seed=42, timeout=5, steps=No
 			run again, and when it is the first of its run, it alone printed too much: it gets too_long."""
 			found, (begin, end), in_a_row = {}, chunk, 0
 			while begin < end:
-				done = run_program(built, [*lang, "--timeout", str(timeout), *options, "run", str(begin), str(end)],
+				done = run_program(built, [*lang, "--timeout", seconds, *options, "run", str(begin), str(end)],
 					timeout=timeout * (end - begin) + 60)
 				found.update(parse(done.stdout))
 				stopped = next((index for index in range(begin, end) if index not in found or not found[index].ended),

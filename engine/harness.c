@@ -7,7 +7,8 @@
 ** timeout or a leak ends only its own process.
 **
 ** Options: --fail-malloc K (the malloc number K returns NULL), --fail-write K
-** (the write number K returns -1; 0: every write does), --timeout S,
+** (the write number K returns -1; 0: every write does), --timeout S (whole
+** seconds, 1 or more: alarm(0) would be no timeout at all),
 ** --max-timeouts N (after N timeouts in a row, the other cases are not run:
 ** an ft_printf that loops would take hours), --lang fr.
 **
@@ -23,6 +24,7 @@
 ** freed (alloc.c and guard.c, from libfterator); what is still allocated at
 ** the end of a case is a leak. */
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -195,8 +197,23 @@ static const char	*signal_name(int sig)
 
 static void	usage(void)
 {
-	fprintf(stderr, "usage: harness [--fail-malloc K] [--fail-write K] [--timeout S] [--lang fr] run FROM TO\n");
+	fprintf(stderr, "usage: harness [--fail-malloc K] [--fail-write K] [--timeout S] [--lang fr] run FROM TO\n"
+		"  S: whole seconds, 1 or more\n");
 	exit(2);
+}
+
+/* A whole number of seconds, 1 or more, else the usage: 0 (or what atoi
+** reads as 0, "0.5", "abc") would give alarm(0), no timeout at all. */
+static int	seconds(const char *text)
+{
+	char	*end;
+	long	value;
+
+	errno = 0;
+	value = strtol(text, &end, 10);
+	if (end == text || *end != '\0' || errno != 0 || value < 1 || value > INT_MAX)
+		usage();
+	return ((int)value);
 }
 
 int	main(int argc, char **argv)
@@ -224,7 +241,7 @@ int	main(int argc, char **argv)
 			g_write_fail_all = g_write_fail_at == 0;
 		}
 		else if (strcmp(argv[i], "--timeout") == 0)
-			timeout = atoi(argv[i + 1]);
+			timeout = seconds(argv[i + 1]);
 		else if (strcmp(argv[i], "--max-timeouts") == 0)
 			max_timeouts = atoi(argv[i + 1]);
 		else if (strcmp(argv[i], "--lang") == 0)

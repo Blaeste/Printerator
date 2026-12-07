@@ -63,6 +63,11 @@ class TestAComparison(unittest.TestCase):
 		self.assertEqual(found.error, too_long_text(1 << 16))
 		self.assertFalse(found.same)
 
+	def test_a_timeout_under_one_second_is_refused(self):
+		archive = build_fake(self.folder / "good", "good")
+		with self.assertRaises(ValueError):
+			compare(Builder(self.folder / "build"), archive, "%d", ["42"], timeout=0)
+
 class TestTheScreen(unittest.TestCase):
 
 	def setUp(self):
