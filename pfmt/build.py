@@ -3,7 +3,7 @@
 The engine (engine/*.c) is compiled once, quietly; the cases are written in
 C (cases.c_source) and compiled without warnings (some formats are
 undefined on purpose); then all of it is linked with the library of the
-student. malloc, free and write go through the engine (ld --wrap).
+student. malloc, calloc, free and write go through the engine (ld --wrap).
 """
 
 import shutil
@@ -16,7 +16,7 @@ from pfmt.i18n import t
 
 ENGINE = Path(__file__).resolve().parent.parent / "engine"
 ENGINE_SOURCES = ("harness.c", "alloc.c", "guard.c")
-WRAP = "-Wl,--wrap=malloc,--wrap=free,--wrap=write"
+WRAP = "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=write"
 
 def _tail(text, lines=15):
 	return "\n".join(text.strip().splitlines()[-lines:])
