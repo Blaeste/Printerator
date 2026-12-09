@@ -3,6 +3,7 @@
 import collections
 import os
 import re
+import resource
 import subprocess
 import tempfile
 import time
@@ -219,6 +220,18 @@ class TestBrokenFakes(SuiteTestCase):
 		self.assertLess(time.monotonic() - start, 30)
 		self.assertEqual(self.statuses(results, "write_failures"), {"PASS": 4})
 		self.assertEqual(running(self.folder), [])
+
+	def test_a_smaller_cpu_limit_of_the_user_is_kept(self):
+		"""zsh's `ulimit -t 1` sets the soft limit only, bash's sets both: the case that loops is killed at 1 s of
+		CPU time either way, never let run to its timeout and 1 s (the timeout here: 10 s)."""
+		archive = build_fake(self.folder / "loops", "loops_on_c")
+		case = next(case for case in conversion_cases() if case.name == "c/x")
+		program, error = Builder(self.folder / "build").build("cpu", [case], archive)
+		self.assertIsNone(error)
+		for hard in (resource.getrlimit(resource.RLIMIT_CPU)[1], 1):
+			done = subprocess.run([str(program), "--timeout", "10", "run", "0", "1"], capture_output=True, text=True,
+				preexec_fn=lambda hard=hard: resource.setrlimit(resource.RLIMIT_CPU, (1, hard)))
+			self.assertEqual((done.returncode, done.stdout), (0, "K 0 signal 9\n"), hard)
 
 	def test_each_malloc_made_to_fail(self):
 		results = self.results("mallocs", steps=("malloc_failures",))

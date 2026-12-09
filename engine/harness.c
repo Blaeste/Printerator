@@ -5,7 +5,8 @@
 ** A case calls ft_printf (what it writes on fd 1 is captured, not printed),
 ** then snprintf with the same arguments: what printf prints. A crash, a
 ** timeout or a leak ends only its own process. A process ft_printf forks is
-** killed after the timeout and 1 s of CPU time.
+** killed after the timeout and 1 s of CPU time, or the smaller limit of the
+** user (ulimit -t).
 **
 ** Options: --fail-malloc K (the malloc number K returns NULL), --fail-write K
 ** (the write number K returns -1; 0: every write does), --timeout S (whole
@@ -171,13 +172,21 @@ void	pfmt_expected(int ret)
 ** reach a pipe (no SIGPIPE): it could spin for ever, holding the pipes of the
 ** tester. A limit of CPU time is kept across fork: past the timeout and 1 s,
 ** SIGKILL (the soft limit is the hard one: no SIGXCPU, no core). The case
-** itself reaches its alarm first: its CPU time never runs ahead of the clock. */
+** itself reaches its alarm first: its CPU time never runs ahead of the clock.
+** A smaller limit of the user is kept, at the same moment: zsh's `ulimit -t`
+** sets the soft one only, which a limit set again would raise. The hard limit
+** is never below the soft one: it is only lowered, setrlimit cannot fail. */
 static void	limit_cpu(int timeout)
 {
 	struct rlimit	cpu;
+	rlim_t			limit;
 
-	cpu.rlim_cur = (rlim_t)timeout + 1;
-	cpu.rlim_max = cpu.rlim_cur;
+	limit = (rlim_t)timeout + 1;
+	if (getrlimit(RLIMIT_CPU, &cpu) == 0 && cpu.rlim_cur != RLIM_INFINITY
+		&& cpu.rlim_cur < limit)
+		limit = cpu.rlim_cur;
+	cpu.rlim_cur = limit;
+	cpu.rlim_max = limit;
 	setrlimit(RLIMIT_CPU, &cpu);
 }
 
