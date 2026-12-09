@@ -4,6 +4,7 @@
 ** devient inaccessible à sa libération. En mode réel (valgrind, ASan), le vrai
 ** malloc est utilisé et les adresses sont masquées dans le registre pour que
 ** valgrind voie les fuites comme perdues. */
+#include <errno.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -352,7 +353,10 @@ void	*__wrap_calloc(size_t nmemb, size_t size)
 		return (NULL);
 	}
 	if (size != 0 && nmemb > SIZE_MAX / size)
+	{
+		errno = ENOMEM;
 		return (NULL);
+	}
 	g_last_size = nmemb * size;
 	data = block_new(nmemb * size, LFT_R_BLOCK);
 	if (data != NULL)
