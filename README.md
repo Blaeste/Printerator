@@ -140,3 +140,9 @@ handed in. No working ft_printf is in this repository. The interface uses textua
 only. The plan, in French, is in [docs/plans/printerator.md](docs/plans/printerator.md).
 
 Before a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Printerator is under the MIT license: see [LICENSE](LICENSE). What keeps its own license is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): the parts from francinette (MIT) and the libraries
+in `vendor/`.
