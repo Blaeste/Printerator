@@ -1,14 +1,22 @@
 """The steps of Printerator, with the fake ft_printf of tests/fakes (vsnprintf: it can never be handed in)."""
 
 import collections
+import os
 import re
+import resource
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import pfmt.run
+import pfmt.suite
 from pfmt.build import Builder
 from pfmt.cases import Case, bonus_cases, bonus_info_cases, c_string, conversion_cases, random_cases
 from pfmt.judge import Outcome, judge, parse
+from pfmt.run import too_long_text
 from pfmt.suite import MALLOC_CALLS, judge_all, plan, planned, run_suite
 from tests.fakes import build_fake
 
@@ -30,6 +38,17 @@ def null_with_a_short_precision(case):
 	"""True when `case` gives NULL to a %s with a precision under 6: printf prints "", C leaves it undefined."""
 	return any(letter == "s" and arg == "(char *)NULL" and precision is not None and precision < 6
 		for letter, precision, arg in conversions(case))
+
+def running(folder):
+	"""The processes that still run a program of `folder` (a zombie has ended)."""
+	found, folder = [], Path(folder).resolve()
+	for entry in Path("/proc").iterdir():
+		try:
+			if entry.name.isdigit() and Path(os.readlink(entry / "exe")).is_relative_to(folder):
+				found.append(int(entry.name))
+		except OSError:
+			pass
+	return found
 
 class SuiteTestCase(unittest.TestCase):
 
@@ -154,12 +173,65 @@ class TestBrokenFakes(SuiteTestCase):
 		self.assertEqual(results["c/x"].status, "TIMEOUT")
 		self.assertEqual(results["d/v0_0"].status, "PASS")
 
+	def test_a_run_of_the_suite_has_a_smaller_limit_than_the_comparator(self):
+		"""8 runs at once: 16 MB each gave the tester 480 MB under a flood."""
+		self.assertEqual(pfmt.suite.MAX_OUTPUT, 4 << 20)
+		self.assertEqual(pfmt.run.MAX_OUTPUT, 16 << 20)
+
+	@mock.patch("pfmt.suite.MAX_OUTPUT", 1 << 16)
+	def test_a_flood_on_the_standard_error_stops_its_case_only(self):
+		archive = build_fake(self.folder / "f", "floods_stderr_on_c")
+		builder = Builder(self.folder / "f" / "build")
+		runs = []
+
+		def run_program(*args, **options):
+			runs.append((options, pfmt.run.run_program(*args, **options)))
+			return runs[-1][1]
+
+		with mock.patch("pfmt.suite.run_program", run_program):
+			results = {r.name: r for r in judge_all(builder, archive, steps=("conversions",), workers=1)}
+		# The limit of the suite, not the 16 MB of the comparator; what flooded the errors is not kept.
+		self.assertTrue(all(options["max_output"] == 1 << 16 for options, _ in runs))
+		self.assertTrue(any(run.too_long for _, run in runs))
+		self.assertTrue(all(run.stderr == b"" for _, run in runs))
+		self.assertEqual(results["percent/after_a_space"].status, "PASS")
+		self.assertEqual(results["percent/before_c"].status, "FAIL")
+		self.assertTrue(results["percent/before_c"].detail.endswith(too_long_text(1 << 16)))
+		self.assertEqual(results["percent/three"].status, "PASS")
+		self.assertEqual(results["c/x"].status, "FAIL")
+		self.assertEqual(results["c/x"].detail, 'ft_printf("%c", \'x\'): ' + too_long_text(1 << 16))
+		# 5 cases in a row (percent/then_a_char to c/three) printed too much: the rest of the chunk is not run.
+		self.assertEqual(results["c/three"].status, "FAIL")
+		self.assertEqual(results["c/between"].status, "FAIL")
+		self.assertEqual(results["c/between"].detail, "not run: the cases before it printed more than 65536 bytes each")
+
 	def test_write_errors_ignored(self):
 		results = self.results("ignores_write_errors", steps=("write_failures",))
 		# The empty format writes nothing: nothing fails, 0 is right.
 		self.assertEqual(self.statuses(results, "write_failures"), {"WARN": 3, "PASS": 1})
 		self.assertEqual(results["write_failures/empty"].status, "PASS")
 		self.assertIn("printf returns -1", results["write_failures/text"].detail)
+
+	def test_a_child_that_spins_on_failed_writes_is_stopped(self):
+		"""A process ft_printf forks gets no alarm, and its writes made to fail never reach a pipe (no SIGPIPE):
+		a limit of CPU time ends it, it holds neither the run nor the machine."""
+		start = time.monotonic()
+		results = self.results("forks_a_spinner", steps=("write_failures",), timeout=1)
+		self.assertLess(time.monotonic() - start, 30)
+		self.assertEqual(self.statuses(results, "write_failures"), {"PASS": 4})
+		self.assertEqual(running(self.folder), [])
+
+	def test_a_smaller_cpu_limit_of_the_user_is_kept(self):
+		"""zsh's `ulimit -t 1` sets the soft limit only, bash's sets both: the case that loops is killed at 1 s of
+		CPU time either way, never let run to its timeout and 1 s (the timeout here: 10 s)."""
+		archive = build_fake(self.folder / "loops", "loops_on_c")
+		case = next(case for case in conversion_cases() if case.name == "c/x")
+		program, error = Builder(self.folder / "build").build("cpu", [case], archive)
+		self.assertIsNone(error)
+		for hard in (resource.getrlimit(resource.RLIMIT_CPU)[1], 1):
+			done = subprocess.run([str(program), "--timeout", "10", "run", "0", "1"], capture_output=True, text=True,
+				preexec_fn=lambda hard=hard: resource.setrlimit(resource.RLIMIT_CPU, (1, hard)))
+			self.assertEqual((done.returncode, done.stdout), (0, "K 0 signal 9\n"), hard)
 
 	def test_each_malloc_made_to_fail(self):
 		results = self.results("mallocs", steps=("malloc_failures",))
@@ -168,6 +240,24 @@ class TestBrokenFakes(SuiteTestCase):
 		results = self.results("mallocs_unchecked", steps=("malloc_failures",))
 		self.assertEqual(results["malloc_failures/text_malloc_1"].status, "CRASH")
 		self.assertIn("malloc #1", results["malloc_failures/text_malloc_1"].detail)
+
+	def test_a_timeout_under_one_second_is_refused(self):
+		for wrong in (0, -1, 0.5):
+			with self.assertRaises(ValueError):
+				list(run_suite(Builder(self.folder / "build"), self.folder / "nothing.a", timeout=wrong))
+
+	def test_the_test_program_refuses_a_timeout_under_one_second(self):
+		"""alarm(0) would be no timeout at all."""
+		archive = build_fake(self.folder / "good", "good")
+		program, error = Builder(self.folder / "build").build("timeout", conversion_cases()[:1], archive)
+		self.assertIsNone(error)
+		for wrong in ("0", "-1", "0.5", "abc", ""):
+			done = subprocess.run([str(program), "--timeout", wrong, "run", "0", "1"], capture_output=True, text=True)
+			self.assertEqual(done.returncode, 2, wrong)
+			self.assertIn("whole seconds, 1 or more", done.stderr)
+		done = subprocess.run([str(program), "--timeout", "1", "run", "0", "1"], capture_output=True, text=True)
+		self.assertEqual(done.returncode, 0, done.stderr)
+		self.assertIn("S 0 ", done.stdout)
 
 	def test_the_fewer_mallocs_said(self):
 		archive = build_fake(self.folder / "f", "mallocs")

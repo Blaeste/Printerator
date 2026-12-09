@@ -5,10 +5,12 @@ import functools
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pfmt.cli  # noqa: F401  (puts vendor/ in Python's path)
 from pfmt.build import Builder
 from pfmt.compare import compare, split_args, split_format
+from pfmt.run import run_program, too_long_text
 from tests.fakes import build_fake
 
 def screen_test(method):
@@ -53,6 +55,21 @@ class TestAComparison(unittest.TestCase):
 		self.assertIn("1 conversion(s) for 0 argument(s)", compare(builder, archive, "%d", []).error)
 		self.assertIn("does not compile", compare(builder, archive, "%d", ["nope("]).error)
 		self.assertTrue(compare(builder, archive, "%s!", ['"ok"']).same)
+
+	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	def test_too_much_output(self):
+		archive = build_fake(self.folder / "flood", "floods_stderr_on_c")
+		with mock.patch("pfmt.compare.run_program", wraps=run_program) as runs:
+			found = compare(Builder(self.folder / "build"), archive, "%c", ["'x'"])
+		self.assertEqual(found.error, too_long_text(1 << 16))
+		# Its errors are never read: not kept.
+		self.assertEqual(runs.call_args.kwargs["keep_errors"], False)
+		self.assertFalse(found.same)
+
+	def test_a_timeout_under_one_second_is_refused(self):
+		archive = build_fake(self.folder / "good", "good")
+		with self.assertRaises(ValueError):
+			compare(Builder(self.folder / "build"), archive, "%d", ["42"], timeout=0)
 
 class TestTheScreen(unittest.TestCase):
 

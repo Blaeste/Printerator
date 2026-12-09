@@ -9,6 +9,7 @@ INFO (an undefined case) are not counted.
 from dataclasses import dataclass, field
 
 from pfmt.i18n import t
+from pfmt.run import size_text, too_long_text
 
 @dataclass
 class Result:
@@ -35,8 +36,15 @@ class Outcome:
 	memory: tuple = None
 	signal: str = None
 	timed_out: bool = False
-	# Not run: too many cases in a row took more than the timeout.
+	# Not run: too many cases in a row took more than the timeout (or printed too much, with too_long).
 	skipped: bool = False
+	# The case printed more than this many bytes: the test program was stopped there. Else 0.
+	too_long: int = 0
+
+	@property
+	def ended(self):
+		"""Whether its events go up to its end: its counts, a memory error, a crash, a timeout, not run."""
+		return bool(self.stats or self.memory or self.signal or self.timed_out or self.skipped or self.too_long)
 
 def parse(data):
 	"""{case index: Outcome} from the bytes the test program printed."""
@@ -100,6 +108,10 @@ def problem(case, outcome, timeout=5):
 	"""The status and the detail when the case went wrong as a process, else None."""
 	if outcome is None:
 		return "CRASH", t("the test program gave nothing for this case")
+	if outcome.too_long and outcome.skipped:
+		return "FAIL", t("not run: the cases before it printed more than {size} each", size=size_text(outcome.too_long))
+	if outcome.too_long:
+		return "FAIL", f"{call_text(case)}: {too_long_text(outcome.too_long)}"
 	if outcome.skipped:
 		return "TIMEOUT", t("not run: the cases before it took more than {seconds} s each", seconds=timeout)
 	if outcome.timed_out:

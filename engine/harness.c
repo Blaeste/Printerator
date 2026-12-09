@@ -4,10 +4,13 @@
 **
 ** A case calls ft_printf (what it writes on fd 1 is captured, not printed),
 ** then snprintf with the same arguments: what printf prints. A crash, a
-** timeout or a leak ends only its own process.
+** timeout or a leak ends only its own process. A process ft_printf forks is
+** killed after the timeout and 1 s of CPU time, or the smaller limit of the
+** user (ulimit -t).
 **
 ** Options: --fail-malloc K (the malloc number K returns NULL), --fail-write K
-** (the write number K returns -1; 0: every write does), --timeout S,
+** (the write number K returns -1; 0: every write does), --timeout S (whole
+** seconds, 1 or more: alarm(0) would be no timeout at all),
 ** --max-timeouts N (after N timeouts in a row, the other cases are not run:
 ** an ft_printf that loops would take hours), --lang fr.
 **
@@ -23,11 +26,13 @@
 ** freed (alloc.c and guard.c, from libfterator); what is still allocated at
 ** the end of a case is a leak. */
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "printerator.h"
@@ -163,10 +168,33 @@ void	pfmt_expected(int ret)
 	out("\n", 1);
 }
 
+/* A process ft_printf forks gets no alarm, and its writes made to fail never
+** reach a pipe (no SIGPIPE): it could spin for ever, holding the pipes of the
+** tester. A limit of CPU time is kept across fork: past the timeout and 1 s,
+** SIGKILL (the soft limit is the hard one: no SIGXCPU, no core). The case
+** itself reaches its alarm first: its CPU time never runs ahead of the clock.
+** A smaller limit of the user is kept, at the same moment: zsh's `ulimit -t`
+** sets the soft one only, which a limit set again would raise. The hard limit
+** is never below the soft one: it is only lowered, setrlimit cannot fail. */
+static void	limit_cpu(int timeout)
+{
+	struct rlimit	cpu;
+	rlim_t			limit;
+
+	limit = (rlim_t)timeout + 1;
+	if (getrlimit(RLIMIT_CPU, &cpu) == 0 && cpu.rlim_cur != RLIM_INFINITY
+		&& cpu.rlim_cur < limit)
+		limit = cpu.rlim_cur;
+	cpu.rlim_cur = limit;
+	cpu.rlim_max = limit;
+	setrlimit(RLIMIT_CPU, &cpu);
+}
+
 static void	run_one(int i, int timeout)
 {
 	g_case = i;
 	alarm((unsigned int)timeout);
+	limit_cpu(timeout);
 	lft_install_fault_handler();
 	g_cases[i]();
 	outf("S %d mallocs=%ld writes=%ld\n", i, lft_malloc_calls() - g_mallocs_before, g_writes);
@@ -195,8 +223,23 @@ static const char	*signal_name(int sig)
 
 static void	usage(void)
 {
-	fprintf(stderr, "usage: harness [--fail-malloc K] [--fail-write K] [--timeout S] [--lang fr] run FROM TO\n");
+	fprintf(stderr, "usage: harness [--fail-malloc K] [--fail-write K] [--timeout S] [--lang fr] run FROM TO\n"
+		"  S: whole seconds, 1 or more\n");
 	exit(2);
+}
+
+/* A whole number of seconds, 1 or more, else the usage: 0 (or what atoi
+** reads as 0, "0.5", "abc") would give alarm(0), no timeout at all. */
+static int	seconds(const char *text)
+{
+	char	*end;
+	long	value;
+
+	errno = 0;
+	value = strtol(text, &end, 10);
+	if (end == text || *end != '\0' || errno != 0 || value < 1 || value > INT_MAX)
+		usage();
+	return ((int)value);
 }
 
 int	main(int argc, char **argv)
@@ -224,7 +267,7 @@ int	main(int argc, char **argv)
 			g_write_fail_all = g_write_fail_at == 0;
 		}
 		else if (strcmp(argv[i], "--timeout") == 0)
-			timeout = atoi(argv[i + 1]);
+			timeout = seconds(argv[i + 1]);
 		else if (strcmp(argv[i], "--max-timeouts") == 0)
 			max_timeouts = atoi(argv[i + 1]);
 		else if (strcmp(argv[i], "--lang") == 0)

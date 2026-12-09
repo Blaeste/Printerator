@@ -10,7 +10,8 @@ from pathlib import Path
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 MODES = {"good": 0, "nil_as_0x0": 1, "one_too_many": 2, "leaks": 3, "crash_on_null": 4, "no_flags": 5,
-	"ignores_write_errors": 6, "mallocs": 7, "mallocs_unchecked": 8, "loops_on_c": 9}
+	"ignores_write_errors": 6, "mallocs": 7, "mallocs_unchecked": 8, "loops_on_c": 9,
+	"floods_stderr_on_c": 10, "forks_a_spinner": 11}
 
 def make_project(folder, mode="good", bonus=True, name="ft_printf"):
 	project = Path(folder) / name

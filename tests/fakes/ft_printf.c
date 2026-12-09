@@ -4,7 +4,10 @@
 **   0 good             1 0x0 for a NULL %p     2 returns one too many
 **   3 leaks            4 crashes on (null)     5 no flags (mandatory only)
 **   6 ignores write errors                     7 mallocs, checked
-**   8 mallocs, not checked                     9 loops on %c */
+**   8 mallocs, not checked                     9 loops on %c
+**   10 writes on the standard error for ever on %c
+**   11 on "hello", forks a child that writes as long as its writes fail: for
+**      ever with every write made to fail */
 #define _GNU_SOURCE
 #include <stdarg.h>
 #include <stdio.h>
@@ -56,6 +59,15 @@ int	ft_printf(const char *format, ...)
 	if (FAKE_MODE == 9 && strstr(format, "%c"))
 		while (1)
 			;
+	if (FAKE_MODE == 10 && strstr(format, "%c"))
+		while (write(2, buffer, 4096) > 0)
+			;
+	if (FAKE_MODE == 11 && strcmp(format, "hello") == 0 && fork() == 0)
+	{
+		while (write(1, "x", 1) < 0)
+			;
+		_exit(0);
+	}
 	if (FAKE_MODE == 5)
 	{
 		strip_flags(format, stripped);

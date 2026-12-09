@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pfmt.cases import Case
 from pfmt.i18n import t
 from pfmt.judge import parse, problem
-from pfmt.run import run_program
+from pfmt.run import run_program, timeout_argument, too_long_text
 
 # A conversion: % then the flags, the width, the precision, then a letter (or a lone % at the end).
 CONVERSION = re.compile(r"%[-0#+ ]*\d*(?:\.\d*)?(.)?", re.DOTALL)
@@ -82,6 +82,7 @@ def compare(builder, archive, fmt, args, name="comparator", timeout=5):
 	if wanted != len(args):
 		found.error = t("{conversions} conversion(s) for {args} argument(s)", conversions=wanted, args=len(args))
 		return found
+	seconds = timeout_argument(timeout)
 	cases, queue = [Case("compare/whole", fmt, tuple(args))], list(args)
 	for number, (text, takes) in enumerate(pieces):
 		cases.append(Case(f"compare/{number}", text, (queue.pop(0),) if takes else ()))
@@ -89,11 +90,15 @@ def compare(builder, archive, fmt, args, name="comparator", timeout=5):
 	if program is None:
 		found.error = t("does not compile: {error}", error=error)
 		return found
-	run = run_program(program, ["--timeout", str(timeout), "run", "0", str(len(cases))], timeout=timeout * len(cases) + 30)
+	# Its errors are never read: counted toward the limit, not kept.
+	run = run_program(program, ["--timeout", seconds, "run", "0", str(len(cases))], timeout=timeout * len(cases) + 30,
+		keep_errors=False)
 	outcomes = parse(run.stdout)
 	whole = outcomes.get(0)
 	trouble = problem(cases[0], whole, timeout)
-	if trouble:
+	if run.too_long:
+		found.error = too_long_text(run.too_long)
+	elif trouble:
 		found.error = f"{trouble[0]}: {trouble[1]}"
 	if whole is not None and whole.got is not None and whole.expected is not None:
 		found.whole = (fmt, whole.got, whole.expected)
