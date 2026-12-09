@@ -1,0 +1,72 @@
+# Contributing to Printerator
+
+Thanks for your help. Printerator, a tester for the ft_printf project of 42, is a personal project: fixes and
+ideas are welcome as issues or pull requests, and the maintainer decides what goes in. Issues and pull requests
+may be written in English or French.
+
+## Before you start
+
+- For anything bigger than a small fix (a new check, a change in what passes or fails, a new option), open an
+  issue first, so we agree on it before you write code.
+- A wrong verdict: open an issue with the command you ran, what Printerator said, what you expected and what
+  `./printerator --version` prints.
+- A security problem: never in a public issue. See [SECURITY.md](SECURITY.md).
+
+## Set up
+
+```sh
+git clone https://github.com/Blaeste/Printerator.git printerator
+cd printerator
+./printerator --help
+```
+
+- You need Python 3.10 or newer, `make` and `cc`. It runs on Linux and WSL. With norminette installed, the
+  norm is checked too (it is skipped without it).
+- Nothing to install: the core (`pfmt/` outside `pfmt/cli/`) uses the standard library only, and the display
+  libraries are bundled in `vendor/`. Do not update or change `vendor/` in a pull request (see
+  [vendor/README.md](vendor/README.md)).
+
+## Check your change
+
+Run the tests from the root of the repository, on Python 3.10 and on a recent Python 3:
+
+```sh
+python3 -W error::ResourceWarning -m unittest
+```
+
+To run one module only:
+
+```sh
+python3 -W error::ResourceWarning -m unittest tests.test_project
+```
+
+If you changed a text Printerator prints, check that it has its translation:
+
+```sh
+python3 -m unittest tests.test_locales
+```
+
+There is no CI in this repository: the tests are run by hand, so say in the pull request what you ran.
+
+## Rules of the code base
+
+- **English output.** Everything Printerator prints is written in English in the code, through `t()`
+  (`pfmt/i18n.py`), and translated in `pfmt/locales/fr.json`. A new or changed text needs its French
+  translation: `tests/test_locales.py` fails until every text has one.
+- **No working ft_printf.** Never commit one: the tests use a fake ft_printf that formats with `vsnprintf`,
+  which the subject forbids (`tests/fakes/ft_printf.c`). A complete reference ft_printf stays on your
+  machine, in `selftest/`, which git ignores.
+- **No subject PDF.** Never commit the subject of 42.
+- **42pal reads the output.** `--json` and `--stream` are read by [42pal](https://github.com/Blaeste/42pal)
+  (`"format": 1`, the contract of [libfterator](https://github.com/Blaeste/Libfterator)): a change there needs
+  a matching change in 42pal.
+- **The panel of the suites is shared.** `suites_panel` in `pfmt/cli/display.py` is drawn the same way by
+  42pal (`tester_panel` in `pal42/cli/display.py`), Pushterator and Linerator: change all of them together.
+- **Small, focused commits** in the [Conventional Commits](https://www.conventionalcommits.org/) format
+  (`feat`, `fix`, `docs`, `test`...), in English, whose subject is a full sentence that says the behavior. For
+  example: `fix: a smaller CPU limit of the user is kept, never raised to the timeout and 1 s`.
+- **One topic per pull request.**
+
+## Code of conduct
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
