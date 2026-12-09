@@ -23,6 +23,8 @@ PROTOTYPE = re.compile(r"\bint\s+ft_printf\s*\(\s*const\s+char\s*\*\s*\w*\s*,\s*
 FLAGS = ("-Wall", "-Wextra", "-Werror")
 # A compiler at the start of a command (make -n), maybe with its path or version: cc, gcc-12, /usr/bin/clang.
 COMPILER = re.compile(r"^\s*(?:@)?((?:\S*/)?(?:cc|gcc|clang|g\+\+|c\+\+)(?:-\d+(?:\.\d+)*)?)\s")
+# An optimization in a compile command: -O, -O1 to -O3, -Os, -Og, -Oz, -Ofast (not -O0).
+OPTIMIZE = re.compile(r"(?:^|\s)-O(?:[1-9sgz]|fast)?(?=\s|$)")
 
 @dataclass
 class Check:
@@ -39,6 +41,8 @@ class ProjectResult:
 	archive: Path = None
 	bonus_archive: Path = None
 	on_check: object = None
+	# make compiles with -O (_compile_lines): the compiler may then put calloc in the library.
+	optimized: bool = False
 
 	def add(self, key, group, label, status, detail=""):
 		check = Check(key, group, label, status, detail)
@@ -191,6 +195,7 @@ def _compile_lines(workspace, result, group):
 	"""The compiler and its flags, read from the commands make would run."""
 	_, output = workspace.make("-n", "-B", "all")
 	lines = [line for line in output.splitlines() if COMPILER.match(line)]
+	result.optimized = _optimized(workspace, lines)
 	if not lines:
 		reason = t("no compile command readable with make -n")
 		result.add("make.cc", group, t("Compiled with cc"), SKIP, reason)
@@ -203,6 +208,16 @@ def _compile_lines(workspace, result, group):
 	missing = sorted({flag for line in compiles for flag in FLAGS if flag not in line.split()}, key=FLAGS.index)
 	result.add("make.flags", group, t("Flags -Wall -Wextra -Werror"), KO if missing else OK,
 		t("missing: {flags}", flags=" ".join(missing)) if missing else "")
+
+def _optimized(workspace, lines):
+	"""Whether make compiles with -O: in its commands (lines), or in those of the libft (make -C libft
+	without $(MAKE) does not show them with make -n)."""
+	if any(OPTIMIZE.search(line) for line in lines):
+		return True
+	if not (workspace.path / "libft").is_dir():
+		return False
+	_, output = workspace.make("-n", "-B", "-C", "libft")
+	return any(OPTIMIZE.search(line) for line in output.splitlines() if COMPILER.match(line))
 
 def _relink(workspace, result, group):
 	before = workspace.stamp(ARCHIVE)
@@ -261,6 +276,9 @@ ALLOWED = {"write", "malloc", "free"}
 RUNTIME = {"__stack_chk_fail", "__stack_chk_guard", "_GLOBAL_OFFSET_TABLE_", "__gmon_start__", "dyld_stub_binder"}
 # A compiler may turn a loop into one of these: a warning, not an error.
 BUILTINS = {"memset", "memcpy", "memmove", "memcmp", "strlen", "bzero"}
+# gcc -O2 turns a malloc followed by a loop of zeros (an ft_calloc) into calloc: a warning too, but only
+# when make compiles with -O; without, the call to calloc is the student's.
+OPTIMIZED_BUILTINS = {"calloc"}
 
 def _nm(*args, cwd=None):
 	"""The lines of nm, or None when it cannot run."""
@@ -287,7 +305,8 @@ def _externals(workspace, result, archive, key, group=None):
 		if len(parts) >= 2 and len(parts[-2]) == 1]
 	defined = {name for kind, name in symbols if kind != "U"}
 	used = {name for kind, name in symbols if kind == "U"} - defined - RUNTIME - ALLOWED
-	forbidden, builtins = sorted(used - BUILTINS), sorted(used & BUILTINS)
+	by_compiler = BUILTINS | (OPTIMIZED_BUILTINS if result.optimized else set())
+	forbidden, builtins = sorted(used - by_compiler), sorted(used & by_compiler)
 	if forbidden:
 		result.add(key, group, label, KO, t("not allowed: {names}", names=", ".join(forbidden)))
 	elif builtins:
