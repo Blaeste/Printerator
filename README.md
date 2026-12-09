@@ -124,8 +124,9 @@ panel (`{"key": "bonus_d", "name": "%d with flags", "group": "Bonus", "label": "
 ## Credits
 
 Many cases of the conversions come from the testers of [francinette](https://github.com/xicodomingues/francinette)
-(MIT, © 2021 Francisco), by fsoares. The memory engine (`engine/alloc.c`, `engine/guard.c`) comes from
-libfterator.
+(MIT, © 2021 Francisco), by fsoares: which ones, and the license of francinette, are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The memory engine (`engine/alloc.c`, `engine/guard.c`)
+comes from libfterator.
 
 ## For contributors
 

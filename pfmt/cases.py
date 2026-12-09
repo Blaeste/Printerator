@@ -41,6 +41,7 @@ def _cases(suite, entries, info=False):
 	return [Case(f"{suite}/{name}", fmt, tuple(args), info) for name, fmt, *args in entries]
 
 # From the testers of francinette (fsoares, MIT): the cases of each conversion, then more.
+# Which ones, and the license of francinette: THIRD_PARTY_NOTICES.md.
 def conversion_cases():
 	"""The mandatory part: each conversion alone, then mixed."""
 	cases = _cases("text", [

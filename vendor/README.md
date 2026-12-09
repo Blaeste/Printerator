@@ -19,9 +19,9 @@ Not copied, on purpose: `pygments` (5 MB, only for code highlighting) and
 `rich.markdown` and textual's `Markdown` widget do not work without them,
 and Printerator does not use them.
 
-Only `liner/cli/` uses these libraries: `liner/cli/__init__.py` puts this
-folder first in Python's path. The core (`liner/` outside `cli/`) stays
-standard library only. They are the same copies as in
+Only `pfmt/cli/` uses these libraries: `pfmt/cli/__init__.py` puts this
+folder first in Python's path (`VENDOR_DIR`). The core (`pfmt/` outside
+`cli/`) stays standard library only. They are the same copies as in
 [42pal](https://github.com/Blaeste/42pal).
 
 ## Updating
