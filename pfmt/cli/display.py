@@ -11,7 +11,7 @@ from rich.text import Text
 
 from pfmt.i18n import N_, t
 from pfmt.names import suite_name
-from pfmt.report import notes
+from pfmt.tester import notes
 
 # The style of each status; any other one (FAIL, CRASH, LEAK...) is a failure.
 STYLES = {"OK": "green", "PASS": "green", "KO": "red", "WARN": "yellow", "SKIP": "dim", "INFO": "cyan"}

@@ -14,6 +14,9 @@ so that nothing imports in a circle:
   engine (test_project): every tester has them, with that API.
 """
 
+from .i18n import t
+from .names import CONVERSIONS, suite_name
+
 # The project of the subject, as the student names it.
 PROJECT = "ft_printf"
 # The line under the usage of --help.
@@ -29,3 +32,18 @@ def looks_like_project(folder):
 	"""True when `folder` has a Makefile that speaks of libftprintf."""
 	from .find import makefile_mentions
 	return makefile_mentions(folder, "libftprintf")
+
+def notes(report):
+	"""What the report says besides the tests, in the JSON and at the end of the report: no bonus rule, the conversions that fail."""
+	failing = []
+	for result in report.results:
+		if result.bad and result.suite in CONVERSIONS and result.suite not in failing:
+			failing.append(result.suite)
+	found = list(report.notes)
+	if failing:
+		found.append(t("These conversions fail: {suites}", suites=", ".join(suite_name(suite) for suite in failing)))
+	return found
+
+def json_extra(report):
+	"""What the JSON adds after "tests": nothing here (report is None when the folder is not found)."""
+	return {}
