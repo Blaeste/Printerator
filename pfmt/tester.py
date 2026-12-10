@@ -18,3 +18,14 @@ so that nothing imports in a circle:
 PROJECT = "ft_printf"
 # The line under the usage of --help.
 DESCRIPTION = "A tester of ft_printf."
+
+# What make builds at the root of the project, never copied besides what the kit skips (checks.Workspace):
+# libftprintf.a is a .a, already skipped.
+BUILT = ()
+# The file names that make a folder worth asking looks_like_project (find.iter_projects).
+MARKERS = ("Makefile", "makefile")
+
+def looks_like_project(folder):
+	"""True when `folder` has a Makefile that speaks of libftprintf."""
+	from .find import makefile_mentions
+	return makefile_mentions(folder, "libftprintf")

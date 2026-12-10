@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pfmt.compare
 import pfmt.run
 import pfmt.suite
 from pfmt.build import Builder
@@ -176,7 +177,7 @@ class TestBrokenFakes(SuiteTestCase):
 	def test_a_run_of_the_suite_has_a_smaller_limit_than_the_comparator(self):
 		"""8 runs at once: 16 MB each gave the tester 480 MB under a flood."""
 		self.assertEqual(pfmt.suite.MAX_OUTPUT, 4 << 20)
-		self.assertEqual(pfmt.run.MAX_OUTPUT, 16 << 20)
+		self.assertEqual(pfmt.compare.MAX_OUTPUT, 16 << 20)
 
 	@mock.patch("pfmt.suite.MAX_OUTPUT", 1 << 16)
 	def test_a_flood_on_the_standard_error_stops_its_case_only(self):

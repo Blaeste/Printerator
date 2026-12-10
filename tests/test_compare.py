@@ -56,7 +56,7 @@ class TestAComparison(unittest.TestCase):
 		self.assertIn("does not compile", compare(builder, archive, "%d", ["nope("]).error)
 		self.assertTrue(compare(builder, archive, "%s!", ['"ok"']).same)
 
-	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	@mock.patch("pfmt.compare.MAX_OUTPUT", 1 << 16)
 	def test_too_much_output(self):
 		archive = build_fake(self.folder / "flood", "floods_stderr_on_c")
 		with mock.patch("pfmt.compare.run_program", wraps=run_program) as runs:

@@ -21,6 +21,12 @@ WRAP = "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=write"
 def _tail(text, lines=15):
 	return "\n".join(text.strip().splitlines()[-lines:])
 
+def timeout_argument(timeout):
+	"""The --timeout of the test program: a whole number of seconds, 1 or more (alarm(0) would be none)."""
+	if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 1:
+		raise ValueError(f"the timeout must be a whole number of seconds, 1 or more: {timeout!r}")
+	return str(timeout)
+
 def link_hint(output):
 	"""Why the link failed, in a few words, when it is a known reason."""
 	if "undefined reference to `ft_printf'" in output:
