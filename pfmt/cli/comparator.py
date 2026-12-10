@@ -221,7 +221,7 @@ class ComparatorScreen(Screen):
 class ComparatorApp(App):
 	"""The comparator alone, full screen: ./printerator <folder> --visualize. Esc leaves."""
 
-	CSS_PATH = "tui.tcss"
+	CSS_PATH = ["tui.tcss", "comparator.tcss"]
 	ENABLE_COMMAND_PALETTE = False
 	TITLE = "printerator"
 	BINDINGS = [("ctrl+c", "quit", "Quit"), ("ctrl+q", "quit", "Quit")]

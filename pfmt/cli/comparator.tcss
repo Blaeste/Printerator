@@ -1,0 +1,45 @@
+/* The look of the comparator of Printerator, after tui.tcss (tester.TOOL_CSS). */
+
+ComparatorScreen {
+	layout: vertical;
+}
+
+#cmp-header {
+	height: 3;
+	padding: 0 2;
+	border: round #2a2f3a;
+	border-title-color: #a5b4fc;
+	border-title-style: bold;
+	background: #151821;
+}
+
+#cmp-inputs {
+	height: auto;
+	padding: 0 1;
+}
+
+#cmp-inputs Input {
+	width: 1fr;
+	background: #0f1117;
+	border: tall #2a2f3a;
+}
+
+#cmp-inputs Input:focus {
+	border: tall #a5b4fc;
+}
+
+#cmp-view {
+	height: 1fr;
+	border: round #2a2f3a;
+	border-title-color: #a5b4fc;
+	border-title-style: bold;
+	background: #0f1117;
+	padding: 1 2;
+	scrollbar-size: 1 1;
+}
+
+#cmp-hints {
+	height: 1;
+	padding: 0 2;
+	color: #4b5563;
+}

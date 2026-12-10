@@ -148,5 +148,9 @@
  "✓ an ft_printf project: Enter tests it": "✓ un projet ft_printf : Entrée le teste",
  "First line in italics with the logins": "Première ligne en italique avec les logins",
  "Two learners": "Deux étudiants",
- "the subject asks for exactly 2 learners: {count} found": "le sujet demande exactement 2 étudiants : {count} trouvé(s)"
+ "the subject asks for exactly 2 learners: {count} found": "le sujet demande exactement 2 étudiants : {count} trouvé(s)",
+ "best {best} · average {average} · worst {worst}": "meilleur {best} · moyenne {average} · pire {worst}",
+ "not validated": "non validé",
+ "waiting…": "en attente…",
+ "{level} under {count} {unit}": "{level} sous {count} {unit}"
 }
