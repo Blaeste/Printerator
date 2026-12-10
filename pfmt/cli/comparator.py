@@ -166,6 +166,8 @@ class ComparatorScreen(Screen):
 
 	def failures_found(self, found):
 		self.cases = list(found)
+		# The search is over: with no case found, the header says so instead of still looking.
+		self.find = None
 		self.refresh_header()
 
 	def refresh_header(self):
