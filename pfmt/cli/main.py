@@ -12,16 +12,16 @@ import os
 import sys
 from pathlib import Path
 
-from pfmt import __version__, i18n
+from pfmt import NAME, __version__, i18n, tester
 from pfmt.suite import STEPS
 
 # Where 42pal keeps its settings: Printerator speaks the language chosen there.
 PAL42_SETTINGS = Path.home() / ".42pal" / "settings.json"
 
 def parse_args(argv):
-	parser = argparse.ArgumentParser(prog="printerator", description="A tester of ft_printf.")
-	parser.add_argument("folder", nargs="?", help="the folder of the ft_printf project (asked when not given)")
-	parser.add_argument("--version", action="version", version=f"printerator {__version__}")
+	parser = argparse.ArgumentParser(prog=NAME, description=tester.DESCRIPTION)
+	parser.add_argument("folder", nargs="?", help=f"the folder of the {tester.PROJECT} project (asked when not given)")
+	parser.add_argument("--version", action="version", version=f"{NAME} {__version__}")
 	parser.add_argument("--plain", action="store_true", help="the report line by line, instead of the full screen")
 	parser.add_argument("--no-color", action="store_true", help="no colors")
 	parser.add_argument("--json", metavar="FILE", help="write the results in JSON")
