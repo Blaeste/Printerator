@@ -10,14 +10,14 @@ suite will give at most: ("fewer", suite, n) says n of them will not come
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+from pfmt.build import timeout_argument
 from pfmt.cases import (bonus_cases, bonus_info_cases, conversion_cases, info_cases, malloc_cases, random_cases,
 	write_failure_cases)
 from pfmt.i18n import language, t
 from pfmt.judge import Outcome, Result, judge, judge_malloc_failure, judge_write_failure, parse
-from pfmt.build import timeout_argument
 from pfmt.run import run_program
+from pfmt.tester import STEPS
 
-STEPS = ("conversions", "bonus", "random", "write_failures", "malloc_failures", "info")
 RANDOM_COUNT = 300
 BONUS_RANDOM_COUNT = 200
 # The calls to malloc made to fail in each case, at most.

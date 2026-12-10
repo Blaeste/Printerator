@@ -48,6 +48,9 @@ def json_extra(report):
 	"""What the JSON adds after "tests": nothing here (report is None when the folder is not found)."""
 	return {}
 
+# The steps of --only, in their order (suite.py runs them).
+STEPS = ("conversions", "bonus", "random", "write_failures", "malloc_failures", "info")
+
 # What the tests are doing, in the counter (the phase events of engine.test_project).
 PHASES = {
 	"conversions": N_("conversions"),
@@ -66,6 +69,29 @@ FOLDER_LABEL = N_("Folder of your ft_printf")
 LOOKING = N_("Looking for your ft_printf… {count} found")
 NOT_FOUND = N_("No ft_printf found: type its path, or browse from ~/.")
 IS_PROJECT = N_("✓ an ft_printf project: Enter tests it")
+
+def add_run_arguments(parser):
+	"""The options of the run, after --lang in --help."""
+	parser.add_argument("--seed", type=int, default=42, help="the seed of the random formats (default: 42)")
+	parser.add_argument("--timeout", type=int, default=5, help="seconds a case may take (default: 5)")
+
+def add_tool_arguments(parser):
+	"""--visualize, which every tester has (it opens the tool at once, run_tool), and the options of the tool: last."""
+	parser.add_argument("--visualize", action="store_true", help="build ft_printf and open the comparator at once")
+
+def check_arguments(parser, args):
+	"""What argparse cannot check: parser.error says it, with the code 2."""
+	if args.timeout <= 0:
+		parser.error("--timeout must be positive")
+
+def options(args):
+	"""What engine.test_project needs, from the command line."""
+	return dict(seed=args.seed, timeout=args.timeout, norminette="" if args.no_norm else "norminette", steps=args.only)
+
+def run_tool(args):
+	"""--visualize: build ft_printf and open the comparator at once; return the exit code."""
+	from .cli.comparator import run_comparator
+	return run_comparator(args)
 
 # The tool the v key opens on a report: its hint at the bottom of the run screen, its binding, its look (in cli/).
 TOOL_HINT = N_("compare")
