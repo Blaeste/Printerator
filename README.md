@@ -140,7 +140,9 @@ python3 -m unittest
 The tests use a fake ft_printf that formats with `vsnprintf`, which the subject forbids, so it can never be
 handed in. No working ft_printf is in this repository. The interface uses textual and rich, copied into
 `vendor/` (see [vendor/README.md](vendor/README.md)); the core (`pfmt/` outside `cli/`) is standard library
-only. The plan, in French, is in [docs/plans/printerator.md](docs/plans/printerator.md).
+only. Many files are shared with Pushterator and Linerator, the testers of push_swap and get_next_line: that
+kit is listed in `KIT.sha256`, and is changed in Pushterator (CONTRIBUTING.md says how). The plan, in French,
+is in [docs/plans/printerator.md](docs/plans/printerator.md).
 
 Before a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
