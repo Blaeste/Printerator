@@ -125,8 +125,11 @@ panel (`{"key": "bonus_d", "name": "%d with flags", "group": "Bonus", "label": "
 
 Many cases of the conversions come from the testers of [francinette](https://github.com/xicodomingues/francinette)
 (MIT, © 2021 Francisco), by fsoares: which ones, and the license of francinette, are in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The memory engine (`engine/alloc.c`, `engine/guard.c`)
-comes from libfterator.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The memory engine (`engine/alloc.c`, `engine/guard.c`, `engine/lft_internal.h`): from the engine of libfterator
+(github.com/Blaeste/Libfterator), by the same author. Those files are copied as they are: the last section of
+`KIT.sha256` says from which commit.
 
 ## For contributors
 
