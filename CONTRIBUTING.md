@@ -55,13 +55,14 @@ There is no CI in this repository: the tests are run by hand, so say in the pull
   texts of the kit. A new or changed text needs its French translation: `tests/test_locales.py` fails until
   every text has one.
 - **The kit is shared, and changed in Pushterator.** The files `KIT.sha256` lists are the same in
-  [Pushterator](https://github.com/Blaeste/Pushterator), [Linerator](https://github.com/Blaeste/Linerator)
-  and Printerator (each Python one says so on its first line), apart from the launcher, its test,
-  `tests/test_checks.py`, `tests/test_locales.py` and `SECURITY.md`, renamed for each. What differs between the testers is in each
-  one's `tester.py`. Never change a kit file here: `tests/test_kit.py` fails. Change it in Pushterator, as its
-  CONTRIBUTING.md says, then copy the kit here with Pushterator's `tools/sync_kit.py`. The memory engine
-  (`engine/alloc.c`, `engine/guard.c`, `engine/lft_internal.h`) is part of it too: it is changed in
-  [libfterator](https://github.com/Blaeste/Libfterator), then copied with `tools/sync_kit.py --engine`.
+  [Pushterator](https://github.com/Blaeste/Pushterator), [Linerator](https://github.com/Blaeste/Linerator) and
+  Printerator (each Python one says so on its first line), apart from the launcher, its test,
+  `tests/test_checks.py`, `tests/test_locales.py` and `SECURITY.md`, renamed for each. What differs between
+  the testers is in each one's `tester.py`. Never change a kit file here: `tests/test_kit.py` fails. Change it
+  in Pushterator, as its CONTRIBUTING.md says, then copy the kit here with Pushterator's `tools/sync_kit.py`.
+  The memory engine (`engine/alloc.c`, `engine/guard.c`, `engine/lft_internal.h`) is part of it too: it is
+  changed in [libfterator](https://github.com/Blaeste/Libfterator), then copied with
+  `tools/sync_kit.py --engine`.
 - **No working ft_printf.** Never commit one: the tests use a fake ft_printf that formats with `vsnprintf`,
   which the subject forbids (`tests/fakes/ft_printf.c`). A complete reference ft_printf stays on your
   machine, in `selftest/`, which git ignores.
