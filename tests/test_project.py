@@ -162,8 +162,8 @@ class TestTheDependencyFiles(ProjectTestCase):
 		real_make = Workspace.make
 
 		def files(workspace):
-			return {path.relative_to(workspace.path).as_posix(): (path.lstat().st_mtime_ns, path.is_file() and path.read_bytes())
-				for path in workspace.path.rglob("*")}
+			return {path.relative_to(workspace.path).as_posix():
+				(path.lstat().st_mtime_ns, path.is_file() and path.read_bytes()) for path in workspace.path.rglob("*")}
 
 		def make(workspace, *args, **options):
 			if "-n" in args:
@@ -227,6 +227,53 @@ class TestTheHeaderAndTheLibft(ProjectTestCase):
 		(project / "libft").symlink_to(elsewhere)
 		self.assertEqual(self.checks(project)["make.libft"].status, "WARN")
 		self.assertEqual([path.name for path in elsewhere.iterdir()], ["Makefile"])
+
+COMPILE = "cc -Wall -Wextra -Werror -c $< -o $@"
+# How a recipe may hold a compile command with -O.
+WITH_O = {"plain": COMPILE.replace("-Werror", "-Werror -O2"),
+	"cut by a backslash": COMPILE.replace("-Werror", "-Werror \\\n\t\t-O2"),
+	"after a mkdir": "@mkdir -p obj && " + COMPILE.replace("-Werror", "-Werror -O2"),
+	"in an if": "@if " + COMPILE.replace("-Werror", "-Werror -O2") + "; then echo built; else exit 1; fi"}
+WITHOUT_O = {"plain": COMPILE, "-O0": COMPILE.replace("-Werror", "-Werror -O0"), "in a comment": COMPILE + " # -O2",
+	"in an echo": 'echo "with -O2"\n\t' + COMPILE, "in the name of a file": COMPILE + "\n\ttouch my-O2.c -- -O2.c"}
+
+class TestCallocInAnObject(ProjectTestCase):
+	"""A direct call to calloc, that every compiler keeps: a warning when make compiles with -O, else a KO."""
+
+	def externals(self, recipe, libft=False):
+		"""The check on what the library uses, its ft_calloc.o built by `recipe`, in the project or in its libft."""
+		project = make_project(self.folder / f"{len(list(self.folder.iterdir()))}")
+		folder = project / "libft" if libft else project
+		folder.mkdir(exist_ok=True)
+		(folder / "ft_calloc.c").write_text("#include <stdlib.h>\n\nvoid\t*ft_calloc(size_t count, size_t size)\n"
+			"{\n\treturn (calloc(count, size));\n}\n")
+		# No vsnprintf here: calloc is the only function that is not allowed.
+		(project / "ft_printf.c").write_text('#include "ft_printf.h"\n\nint\tft_printf(const char *format, ...)\n'
+			"{\n\treturn (format[0]);\n}\n")
+		path = "libft/ft_calloc.o" if libft else "ft_calloc.o"
+		self.edit(project, "Makefile", "ar rcs $(NAME) $(OBJS)", f"ar rcs $(NAME) $(OBJS) {path}")
+		if libft:
+			(folder / "Makefile").write_text(f"ft_calloc.o: ft_calloc.c\n\t{recipe}\n")
+			self.edit(project, "Makefile", "\tar rcs", "\tmake -C libft\n\tar rcs")
+		else:
+			self.edit(project, "Makefile", "$(NAME): $(OBJS)\n", "$(NAME): $(OBJS) ft_calloc.o\n")
+			with (project / "Makefile").open("a") as makefile:
+				makefile.write(f"\nft_calloc.o: ft_calloc.c\n\t{recipe}\n")
+		checks = self.checks(project)
+		self.assertEqual(checks["make.build"].status, "OK", checks["make.build"].detail)
+		return checks["code.externals"].status, checks["code.externals"].detail
+
+	def test_with_o_however_the_recipe_is_written(self):
+		for libft in (False, True):
+			for name, recipe in WITH_O.items():
+				with self.subTest(name, libft=libft):
+					self.assertEqual(self.externals(recipe, libft), ("WARN", "calloc: maybe put there by the compiler"))
+
+	def test_without_o(self):
+		for libft in (False, True):
+			for name, recipe in WITHOUT_O.items():
+				with self.subTest(name, libft=libft):
+					self.assertEqual(self.externals(recipe, libft), ("KO", "not allowed: calloc"))
 
 class TestTheReadmeAndTheNorm(ProjectTestCase):
 
