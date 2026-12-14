@@ -103,6 +103,91 @@ class TestTheMakefile(ProjectTestCase):
 		self.assertEqual(checks["bonus.build"].status, "SKIP")
 		self.assertIsNone(self.result.bonus_archive)
 
+# The .d files a Makefile includes, made by a rule of their own.
+DEPENDENCIES = "\n%.d: %.c\n\t$(CC) -MM $< -o $@\n\n-include $(OBJS:.o=.d)\n"
+LIBFT = """OBJS = ft_strlen.o
+
+libft.a: $(OBJS)
+\tar rcs $@ $(OBJS)
+
+%.o: %.c %.d
+\tcc -Wall -Wextra -Werror -c $< -o $@
+""" + DEPENDENCIES.replace("$(CC)", "cc")
+
+class TestTheDependencyFiles(ProjectTestCase):
+	"""Reading what make would do writes the .d files again: never in the copy where the second make runs."""
+
+	def with_rule(self):
+		"""The project, whose .o depends on a .d that a rule makes."""
+		project = self.project()
+		self.edit(project, "Makefile", "%.o: %.c ", "%.o: %.c %.d ")
+		with (project / "Makefile").open("a") as makefile:
+			makefile.write(DEPENDENCIES)
+		return project
+
+	def with_libft(self, make):
+		"""The project, without any .d, and its libft, built by `make`, whose .o depends on a .d."""
+		project = self.project()
+		(project / "libft").mkdir()
+		(project / "libft" / "Makefile").write_text(LIBFT)
+		(project / "libft" / "ft_strlen.c").write_text("int\tft_strlen(const char *s)\n{\n\treturn (s[0] != 0);\n}\n")
+		self.edit(project, "Makefile", "all: $(NAME)\n", f"all: library $(NAME)\n\nlibrary:\n\t{make} -C libft\n")
+		self.edit(project, "Makefile", ".PHONY: all", ".PHONY: library all")
+		return project
+
+	def test_the_o_files_depend_on_the_d_files(self):
+		checks = self.checks(self.with_rule())
+		for key in ("make.build", "make.cc", "make.flags", "make.ar", "make.relink", "make.clean", "make.fclean", "make.re"):
+			self.assertEqual(checks[key].status, "OK", (key, checks[key].detail))
+
+	def test_the_d_files_of_the_libft(self):
+		for number, make in enumerate(("make", "$(MAKE)")):
+			with self.subTest(make):
+				self.folder = self.folder / str(number)
+				checks = self.checks(self.with_libft(make))
+				for key in ("make.build", "make.libft", "make.relink"):
+					self.assertEqual(checks[key].status, "OK", (key, checks[key].detail))
+
+	def test_a_relink_is_still_found(self):
+		project = self.with_rule()
+		self.edit(project, "Makefile", ".PHONY: all", ".PHONY: ft_printf.d all")
+		self.assertEqual(self.checks(project)["make.relink"].status, "KO")
+
+	def test_nothing_changes_in_the_copy_before_the_second_make(self):
+		project = self.with_libft("make")
+		self.edit(project, "Makefile", "%.o: %.c ", "%.o: %.c %.d ")
+		with (project / "Makefile").open("a") as makefile:
+			makefile.write(DEPENDENCIES)
+		copies, dry_runs = [], []
+		real_make = Workspace.make
+
+		def files(workspace):
+			return {path.relative_to(workspace.path).as_posix():
+				(path.lstat().st_mtime_ns, path.is_file() and path.read_bytes()) for path in workspace.path.rglob("*")}
+
+		def make(workspace, *args, **options):
+			if "-n" in args:
+				dry_runs.append(workspace.path)
+			elif not args:
+				# The first make, then the one of the relink check: what is there before it.
+				copies.append(files(workspace))
+			answer = real_make(workspace, *args, **options)
+			if not args:
+				copies.append(files(workspace))
+			return answer
+
+		with mock.patch.object(Workspace, "make", make):
+			workspace = Workspace(project)
+			self.addCleanup(workspace.cleanup)
+			check_project(workspace, norminette=str(self.folder / "none"))
+		before, built, again, after = copies[:4]
+		self.assertNotIn("libft/ft_strlen.d", before)
+		self.assertIn("libft/ft_strlen.d", built)
+		self.assertEqual(again, built)
+		self.assertEqual(after, built)
+		self.assertTrue(dry_runs)
+		self.assertNotIn(workspace.path, dry_runs)
+
 class TestTheHeaderAndTheLibft(ProjectTestCase):
 
 	def test_no_prototype(self):
@@ -132,6 +217,63 @@ class TestTheHeaderAndTheLibft(ProjectTestCase):
 		(project / "libft" / "Makefile").write_text("all:\n\t@true\nclean:\n\t@true\nfclean:\n\t@true\nre:\n\t@true\n")
 		self.edit(project, "Makefile", "$(NAME): $(OBJS)\n", "$(NAME): $(OBJS)\n\t$(MAKE) -C libft\n")
 		self.assertEqual(self.checks(project)["make.libft"].status, "OK")
+
+	def test_no_make_runs_in_a_libft_out_of_the_project(self):
+		"""A libft/ that is a link, and that the Makefile does not build: make -n alone would run its $(shell)."""
+		project = self.project()
+		elsewhere = self.folder / "elsewhere"
+		elsewhere.mkdir()
+		(elsewhere / "Makefile").write_text("X := $(shell touch ran.txt)\nall:\n\t@true\n")
+		(project / "libft").symlink_to(elsewhere)
+		self.assertEqual(self.checks(project)["make.libft"].status, "WARN")
+		self.assertEqual([path.name for path in elsewhere.iterdir()], ["Makefile"])
+
+COMPILE = "cc -Wall -Wextra -Werror -c $< -o $@"
+# How a recipe may hold a compile command with -O.
+WITH_O = {"plain": COMPILE.replace("-Werror", "-Werror -O2"),
+	"cut by a backslash": COMPILE.replace("-Werror", "-Werror \\\n\t\t-O2"),
+	"after a mkdir": "@mkdir -p obj && " + COMPILE.replace("-Werror", "-Werror -O2"),
+	"in an if": "@if " + COMPILE.replace("-Werror", "-Werror -O2") + "; then echo built; else exit 1; fi"}
+WITHOUT_O = {"plain": COMPILE, "-O0": COMPILE.replace("-Werror", "-Werror -O0"), "in a comment": COMPILE + " # -O2",
+	"in an echo": 'echo "with -O2"\n\t' + COMPILE, "in the name of a file": COMPILE + "\n\ttouch my-O2.c -- -O2.c"}
+
+class TestCallocInAnObject(ProjectTestCase):
+	"""A direct call to calloc, that every compiler keeps: a warning when make compiles with -O, else a KO."""
+
+	def externals(self, recipe, libft=False):
+		"""The check on what the library uses, its ft_calloc.o built by `recipe`, in the project or in its libft."""
+		project = make_project(self.folder / f"{len(list(self.folder.iterdir()))}")
+		folder = project / "libft" if libft else project
+		folder.mkdir(exist_ok=True)
+		(folder / "ft_calloc.c").write_text("#include <stdlib.h>\n\nvoid\t*ft_calloc(size_t count, size_t size)\n"
+			"{\n\treturn (calloc(count, size));\n}\n")
+		# No vsnprintf here: calloc is the only function that is not allowed.
+		(project / "ft_printf.c").write_text('#include "ft_printf.h"\n\nint\tft_printf(const char *format, ...)\n'
+			"{\n\treturn (format[0]);\n}\n")
+		path = "libft/ft_calloc.o" if libft else "ft_calloc.o"
+		self.edit(project, "Makefile", "ar rcs $(NAME) $(OBJS)", f"ar rcs $(NAME) $(OBJS) {path}")
+		if libft:
+			(folder / "Makefile").write_text(f"ft_calloc.o: ft_calloc.c\n\t{recipe}\n")
+			self.edit(project, "Makefile", "\tar rcs", "\tmake -C libft\n\tar rcs")
+		else:
+			self.edit(project, "Makefile", "$(NAME): $(OBJS)\n", "$(NAME): $(OBJS) ft_calloc.o\n")
+			with (project / "Makefile").open("a") as makefile:
+				makefile.write(f"\nft_calloc.o: ft_calloc.c\n\t{recipe}\n")
+		checks = self.checks(project)
+		self.assertEqual(checks["make.build"].status, "OK", checks["make.build"].detail)
+		return checks["code.externals"].status, checks["code.externals"].detail
+
+	def test_with_o_however_the_recipe_is_written(self):
+		for libft in (False, True):
+			for name, recipe in WITH_O.items():
+				with self.subTest(name, libft=libft):
+					self.assertEqual(self.externals(recipe, libft), ("WARN", "calloc: maybe put there by the compiler"))
+
+	def test_without_o(self):
+		for libft in (False, True):
+			for name, recipe in WITHOUT_O.items():
+				with self.subTest(name, libft=libft):
+					self.assertEqual(self.externals(recipe, libft), ("KO", "not allowed: calloc"))
 
 class TestTheReadmeAndTheNorm(ProjectTestCase):
 

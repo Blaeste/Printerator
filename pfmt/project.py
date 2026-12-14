@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from pfmt.checks import (BUILTINS, COMPILER, KO, OK, SKIP, WARN, ProjectResult as KitResult, clean, compile_lines,
+from pfmt.checks import (BUILTINS, KO, OK, SKIP, WARN, ProjectResult as KitResult, clean, compile_lines,
 	has_rule, makefile, nm, norm, readme, relink, symbol, tail)
 # What the tests, the engine and the comparator import from here.
 from pfmt.checks import Check, Workspace  # noqa: F401
@@ -18,8 +18,10 @@ from pfmt.i18n import t
 
 ARCHIVE = "libftprintf.a"
 PROTOTYPE = re.compile(r"\bint\s+ft_printf\s*\(\s*const\s+char\s*\*\s*\w*\s*,\s*\.\.\.\s*\)\s*;")
-# An optimization in a compile command: -O, -O1 to -O3, -Os, -Og, -Oz, -Ofast (not -O0).
-OPTIMIZE = re.compile(r"(?:^|\s)-O(?:[1-9sgz]|fast)?(?=\s|$)")
+# A compile command with -O, -O1 to -O3, -Os, -Og, -Oz or -Ofast (not -O0), even inside an if or after a mkdir: the
+# same as Pushterator's.
+OPTIMIZED = re.compile(r"(?:^|[\s@/;&|(])(?:cc|gcc|clang)(?:-\d+(?:\.\d+)*)?[ \t](?:[^\n#;&|]*[ \t])?['\"]?"
+	r"-O(?:[1-9sgz]|fast)?(?=['\"\s;)]|$)", re.MULTILINE)
 
 @dataclass
 class ProjectResult(KitResult):
@@ -54,7 +56,8 @@ def check_project(workspace, norminette="norminette", on_check=None):
 		result.add("make.build", make, t("make builds libftprintf.a"), KO, detail)
 	else:
 		result.add("make.build", make, t("make builds libftprintf.a"), OK)
-	result.optimized = _optimized(workspace, compile_lines(workspace, result, make))
+	compile_lines(workspace, result, make)
+	result.optimized = _optimized(workspace)
 	_archiver(workspace, result, make)
 	_libft(workspace, result, make)
 	if built is not None:
@@ -97,20 +100,24 @@ def _libft(workspace, result, group):
 	if not any((folder / name).is_file() for name in ("Makefile", "makefile")):
 		result.add("make.libft", group, label, KO, t("libft/ has no Makefile"))
 		return
-	_, output = workspace.make("-n", "-B", "all")
+	_, output = workspace.dry_run("all")
 	uses = re.search(r"make\S*\s+(?:.*\s)?-C\s+\S*libft|cd\s+\S*libft\s*&&\s*\S*make", output) is not None
 	result.add("make.libft", group, label, OK if uses else WARN,
 		"" if uses else t("the Makefile should build the libft with its own Makefile (make -C libft)"))
 
-def _optimized(workspace, lines):
-	"""Whether make compiles with -O: in its commands (lines), or in those of the libft (make -C libft
-	without $(MAKE) does not show them with make -n)."""
-	if any(OPTIMIZE.search(line) for line in lines):
+def _optimized(workspace):
+	"""Whether make compiles with -O: in its commands, or in those of the libft (make -C libft without
+	$(MAKE) does not show them with make -n). A libft/ that is a link out of the project is not read."""
+	if _compiles_with_o(workspace.dry_run("all")[1]):
 		return True
-	if not (workspace.path / "libft").is_dir():
+	folder = workspace.path / "libft"
+	if not folder.is_dir() or not folder.resolve().is_relative_to(workspace.path.resolve()):
 		return False
-	_, output = workspace.make("-n", "-B", "-C", "libft")
-	return any(OPTIMIZE.search(line) for line in output.splitlines() if COMPILER.match(line))
+	return _compiles_with_o(workspace.dry_run("-C", "libft")[1])
+
+def _compiles_with_o(output):
+	"""Whether a compile command that make printed has -O; a command may go on after a backslash."""
+	return OPTIMIZED.search(output.replace("\\\n", " ")) is not None
 
 def _bonus(workspace, result, code):
 	group = t("Bonus")
@@ -160,7 +167,7 @@ def _externals(workspace, result, archive, key, group=None):
 def _archiver(workspace, result, group):
 	"""The library made with ar; libtool is forbidden."""
 	label = t("The library made with ar, not libtool")
-	_, output = workspace.make("-n", "-B", "all")
+	_, output = workspace.dry_run("all")
 	lines = output.splitlines()
 	if any(re.search(r"(^|[\s/@])libtool\s", line) for line in lines):
 		result.add("make.ar", group, label, KO, t("the subject forbids libtool"))
