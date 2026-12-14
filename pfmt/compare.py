@@ -12,7 +12,16 @@ from dataclasses import dataclass, field
 from pfmt.cases import Case
 from pfmt.i18n import t
 from pfmt.judge import parse, problem
-from pfmt.run import run_program, timeout_argument, too_long_text
+from pfmt.build import timeout_argument
+from pfmt.run import run_program, too_long_text
+
+# The most a run of the comparator may print, its output and its errors together, in bytes: past it, the
+# program is killed. For each case, the test program keeps at most 1 MB of what ft_printf writes on its
+# standard output, and 1 MB of what printf prints: a format of the comparator, its whole and each of its
+# pieces, may print a few MB. What ft_printf writes on another fd goes through, as it comes: without a limit,
+# a loop on the standard error would fill the memory. The suite gives its runs a smaller limit
+# (pfmt.suite.MAX_OUTPUT).
+MAX_OUTPUT = 16 << 20
 
 # A conversion: % then the flags, the width, the precision, then a letter (or a lone % at the end).
 CONVERSION = re.compile(r"%[-0#+ ]*\d*(?:\.\d*)?(.)?", re.DOTALL)
@@ -92,7 +101,7 @@ def compare(builder, archive, fmt, args, name="comparator", timeout=5):
 		return found
 	# Its errors are never read: counted toward the limit, not kept.
 	run = run_program(program, ["--timeout", seconds, "run", "0", str(len(cases))], timeout=timeout * len(cases) + 30,
-		keep_errors=False)
+		max_output=MAX_OUTPUT, keep_errors=False)
 	outcomes = parse(run.stdout)
 	whole = outcomes.get(0)
 	trouble = problem(cases[0], whole, timeout)

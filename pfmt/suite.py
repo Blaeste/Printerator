@@ -10,13 +10,14 @@ suite will give at most: ("fewer", suite, n) says n of them will not come
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+from pfmt.build import timeout_argument
 from pfmt.cases import (bonus_cases, bonus_info_cases, conversion_cases, info_cases, malloc_cases, random_cases,
 	write_failure_cases)
 from pfmt.i18n import language, t
 from pfmt.judge import Outcome, Result, judge, judge_malloc_failure, judge_write_failure, parse
-from pfmt.run import run_program, timeout_argument
+from pfmt.run import run_program
+from pfmt.tester import STEPS
 
-STEPS = ("conversions", "bonus", "random", "write_failures", "malloc_failures", "info")
 RANDOM_COUNT = 300
 BONUS_RANDOM_COUNT = 200
 # The calls to malloc made to fail in each case, at most.
@@ -25,7 +26,7 @@ MALLOC_CALLS = 10
 # --max-timeouts of the test program).
 MAX_TOO_LONG = 5
 # The most a run of the suite may print, its output and its errors together, in bytes: past it, the test
-# program is killed (the comparator keeps the 16 MB of pfmt.run.MAX_OUTPUT). A chunk prints 94 KB at most on
+# program is killed (the comparator keeps the 16 MB of pfmt.compare.MAX_OUTPUT). A chunk prints 94 KB at most on
 # 8 workers, a whole step 386 KB on one (the bonus), and the test program prints at most 2 MB a case (1 MB of
 # what ft_printf writes, 1 MB of printf): a case alone never reaches it on its standard output. Up to 8 runs
 # at once each hold what they read: under a flood of the standard error, 16 MB kept gave the tester 480-540 MB;

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import pfmt.cli  # noqa: F401  (puts vendor/ in Python's path)
-from pfmt.cli.tui import HomeScreen, PrinteratorApp, RunScreen
+from pfmt.cli.tui import HomeScreen, RunScreen, TesterApp
 from pfmt.engine import Report
 from pfmt.judge import Result
 from pfmt.project import Check
@@ -41,7 +41,7 @@ class TuiTestCase(unittest.TestCase):
 		self.settings = self.folder / "settings.json"
 
 	def app(self, folder=None, run=None, options=OPTIONS):
-		app = PrinteratorApp(options, folder=folder, projects_root=self.folder, settings=self.settings, run=run)
+		app = TesterApp(options, folder=folder, projects_root=self.folder, settings=self.settings, run=run)
 		app.animation_level = "none"
 		return app
 
@@ -97,7 +97,8 @@ class TestTheRun(TuiTestCase):
 			self.assertIn("write() fails", text)
 			self.assertIn("ft_printf.h with the prototype of ft_printf", text)
 			self.assertIn("✗ KO", rendered(run.query_one("#header")))
-			panel = rendered(run.query_one("#sizes"))
+			self.assertEqual(run.query_one("#header").border_title, " 42pal · printerator ")
+			panel = rendered(run.query_one("#suites"))
 			self.assertIn("Conversions", panel)
 			self.assertIn("The other tests", panel)
 
@@ -154,7 +155,7 @@ class TestLive(TuiTestCase):
 			self.assertIn("printf: '(nil)'", text)
 			# The failure live with the name of its suite, like 42pal shows it.
 			self.assertIn("%p · null", text)
-			self.assertIn("1/2", rendered(screen.query_one("#sizes")))
+			self.assertIn("1/2", rendered(screen.query_one("#suites")))
 			self.assertTrue(screen.busy)
 			release.set()
 			await self.wait_report(pilot)
@@ -183,7 +184,7 @@ class TestThePanel(unittest.TestCase):
 	def test_the_groups(self):
 		from pfmt.cli.display import suites_panel
 		from pfmt.names import suite_rows
-		text = suites_panel(suite_rows([("c", 9), ("bonus_d", 1280), ("random", 300), ("info", 4)]), {"c": [True, False]})
+		text = suites_panel(suite_rows([("c", 9), ("bonus_d", 1280), ("random", 300), ("info", 4)]), {"c": [(True, None), (False, None)]})
 		lines = [line.strip() for line in text.plain.splitlines() if line.strip()]
 		self.assertEqual([line[:5] for line in lines], ["Conve", "%c ■■", "Bonus", "%d ■■", "The o", "rando"])
 		self.assertIn("1/2", lines[1])

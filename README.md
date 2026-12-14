@@ -125,8 +125,11 @@ panel (`{"key": "bonus_d", "name": "%d with flags", "group": "Bonus", "label": "
 
 Many cases of the conversions come from the testers of [francinette](https://github.com/xicodomingues/francinette)
 (MIT, © 2021 Francisco), by fsoares: which ones, and the license of francinette, are in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The memory engine (`engine/alloc.c`, `engine/guard.c`)
-comes from libfterator.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The memory engine (`engine/alloc.c`, `engine/guard.c`, `engine/lft_internal.h`): from the engine of libfterator
+(github.com/Blaeste/Libfterator), by the same author. Those files are copied as they are: the last section of
+`KIT.sha256` says from which commit.
 
 ## For contributors
 
@@ -137,7 +140,9 @@ python3 -m unittest
 The tests use a fake ft_printf that formats with `vsnprintf`, which the subject forbids, so it can never be
 handed in. No working ft_printf is in this repository. The interface uses textual and rich, copied into
 `vendor/` (see [vendor/README.md](vendor/README.md)); the core (`pfmt/` outside `cli/`) is standard library
-only. The plan, in French, is in [docs/plans/printerator.md](docs/plans/printerator.md).
+only. Many files are shared with Pushterator and Linerator, the testers of push_swap and get_next_line: that
+kit is listed in `KIT.sha256`, and is changed in Pushterator (CONTRIBUTING.md says how). The plan, in French,
+is in [docs/plans/printerator.md](docs/plans/printerator.md).
 
 Before a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
 

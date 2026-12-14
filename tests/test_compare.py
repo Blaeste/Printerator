@@ -56,7 +56,7 @@ class TestAComparison(unittest.TestCase):
 		self.assertIn("does not compile", compare(builder, archive, "%d", ["nope("]).error)
 		self.assertTrue(compare(builder, archive, "%s!", ['"ok"']).same)
 
-	@mock.patch("pfmt.run.MAX_OUTPUT", 1 << 16)
+	@mock.patch("pfmt.compare.MAX_OUTPUT", 1 << 16)
 	def test_too_much_output(self):
 		archive = build_fake(self.folder / "flood", "floods_stderr_on_c")
 		with mock.patch("pfmt.compare.run_program", wraps=run_program) as runs:
@@ -107,6 +107,30 @@ class TestTheScreen(unittest.TestCase):
 			self.assertIn("(nil)", text)
 			self.assertIn("0x0", text)
 			self.assertIn("different", text)
+			header = str(screen.query_one("#cmp-header").render())
+			self.assertIn("case 1/2 that failed", header)
+			self.assertNotIn("looking for", header)
+			await pilot.press("escape")
+			await pilot.pause()
+		self.assertFalse(app.is_running)
+
+	@screen_test
+	async def test_no_case_failed_and_the_header_says_so(self):
+		from pfmt.cli.comparator import ComparatorApp, ComparatorScreen
+		archive = build_fake(self.folder / "good")
+		app = ComparatorApp(self.folder / "cmp", archive, find=lambda: [])
+		async with app.run_test(size=(120, 40)) as pilot:
+			screen = None
+			for _ in range(200):
+				await pilot.pause(0.05)
+				screen = app.screen
+				if (isinstance(screen, ComparatorScreen) and screen.comparison is not None and not screen.busy
+						and not any(worker.group == "find" and not worker.is_finished for worker in app.workers)):
+					break
+			header = str(screen.query_one("#cmp-header").render())
+			self.assertNotIn("looking for", header)
+			self.assertIn("no case failed: type your own", header)
+			self.assertEqual(screen.cases, [])
 			await pilot.press("escape")
 			await pilot.pause()
 		self.assertFalse(app.is_running)

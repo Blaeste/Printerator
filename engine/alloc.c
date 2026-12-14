@@ -1,4 +1,3 @@
-/* From the engine of libfterator (github.com/Blaeste/Libfterator), by the same author. */
 /* Suivi mémoire : --wrap=malloc,free,calloc, registre des blocs, échecs simulés.
 ** Chaque bloc est collé à une page protégée, rempli d'un motif non nul, et
 ** devient inaccessible à sa libération. En mode réel (valgrind, ASan), le vrai
@@ -9,7 +8,6 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include "printerator.h"
 #include "lft_internal.h"
 
 #define POISON 0xA5
@@ -168,10 +166,11 @@ const t_lft_region	*lft_region_of(const void *data)
 
 /* ------------------------ Régions protégées ------------------------ */
 
-/* The pattern fills a block up to 1 MB. A bigger one (a BUFFER_SIZE of
-** 10000000) gets it on its first and last 64 KB only: filling 10 MB at each
-** malloc made such a run about 50 times slower. Its middle stays as mmap
-** gives it (zeros), and its pages are not touched until the program does. */
+/* Le motif remplit un bloc jusqu'à 1 Mo. Un plus gros (un BUFFER_SIZE de
+** 10000000) ne l'a que sur ses premiers et derniers 64 Ko : remplir 10 Mo à
+** chaque malloc rendait un tel run environ 50 fois plus lent. Son milieu reste
+** tel que mmap le donne (des zéros), et ses pages ne sont touchées que quand
+** le programme y touche. */
 static void	poison(char *data, size_t size)
 {
 	if (size <= POISON_ALL)
@@ -339,7 +338,7 @@ static void	zero(char *data, size_t size)
 	memset(data + size - POISON_ENDS, 0, POISON_ENDS);
 }
 
-/* gcc -O2 change un malloc suivi d'une mise à zéro (le ft_calloc de la libft)
+/* gcc -O2 change un malloc suivi d'une mise à zéro (le ft_calloc de l'élève)
 ** en un appel à calloc : ce bloc est compté, suivi et mis en échec comme ceux
 ** de malloc. */
 void	*__wrap_calloc(size_t nmemb, size_t size)
@@ -404,12 +403,6 @@ void	*lft_alloc(size_t size)
 long	lft_malloc_calls(void)
 {
 	return (g_calls);
-}
-
-/* The malloc number `call` (counted from 1) returns NULL, once. */
-void	lft_fail_malloc_at(long call)
-{
-	g_fail_at = call;
 }
 
 size_t	lft_last_malloc_size(void)
@@ -488,4 +481,10 @@ int	lft_mf_injected(void)
 long	lft_mf_failed_malloc(void)
 {
 	return (g_injected ? g_fail_at : 0);
+}
+
+/* Le malloc numéro `call` (compté à partir de 1) renvoie NULL, une fois. */
+void	lft_fail_malloc_at(long call)
+{
+	g_fail_at = call;
 }

@@ -166,6 +166,8 @@ class ComparatorScreen(Screen):
 
 	def failures_found(self, found):
 		self.cases = list(found)
+		# The search is over: with no case found, the header says so instead of still looking.
+		self.find = None
 		self.refresh_header()
 
 	def refresh_header(self):
@@ -221,7 +223,7 @@ class ComparatorScreen(Screen):
 class ComparatorApp(App):
 	"""The comparator alone, full screen: ./printerator <folder> --visualize. Esc leaves."""
 
-	CSS_PATH = "tui.tcss"
+	CSS_PATH = ["tui.tcss", "comparator.tcss"]
 	ENABLE_COMMAND_PALETTE = False
 	TITLE = "printerator"
 	BINDINGS = [("ctrl+c", "quit", "Quit"), ("ctrl+q", "quit", "Quit")]
