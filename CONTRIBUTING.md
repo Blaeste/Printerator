@@ -57,7 +57,7 @@ There is no CI in this repository: the tests are run by hand, so say in the pull
 - **The kit is shared, and changed in Pushterator.** The files `KIT.sha256` lists are the same in
   [Pushterator](https://github.com/Blaeste/Pushterator), [Linerator](https://github.com/Blaeste/Linerator)
   and Printerator (each Python one says so on its first line), apart from the launcher, its test,
-  `tests/test_locales.py` and `SECURITY.md`, renamed for each. What differs between the testers is in each
+  `tests/test_checks.py`, `tests/test_locales.py` and `SECURITY.md`, renamed for each. What differs between the testers is in each
   one's `tester.py`. Never change a kit file here: `tests/test_kit.py` fails. Change it in Pushterator, as its
   CONTRIBUTING.md says, then copy the kit here with Pushterator's `tools/sync_kit.py`. The memory engine
   (`engine/alloc.c`, `engine/guard.c`, `engine/lft_internal.h`) is part of it too: it is changed in
